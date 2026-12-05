@@ -29,7 +29,7 @@ const databaseEnv = z.object({
   DIRECT_URL: postgresUrl.optional(),
 });
 
-const appEnv = databaseEnv.extend({
+const baseEnv = databaseEnv.extend({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CORS_ORIGIN: z.httpUrl().transform((value) => new URL(value).origin).default("http://localhost:3000"),
@@ -37,8 +37,22 @@ const appEnv = databaseEnv.extend({
   JWT_EXPIRES_IN: z.string().min(1).default("12h"),
 });
 
+const appEnv = z.discriminatedUnion("STORAGE_DRIVER", [
+  baseEnv.extend({
+    STORAGE_DRIVER: z.literal("local"),
+    LOCAL_STORAGE_DIR: z.string().min(1).default(".storage"),
+  }),
+  baseEnv.extend({
+    STORAGE_DRIVER: z.literal("r2"),
+    R2_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/i),
+    R2_ACCESS_KEY_ID: z.string().min(1),
+    R2_SECRET_ACCESS_KEY: z.string().min(1),
+    R2_BUCKET_NAME: z.string().min(1),
+  }),
+]);
+
 export function loadEnv() {
-  const parsed = appEnv.safeParse(process.env);
+  const parsed = appEnv.safeParse({ STORAGE_DRIVER: "local", ...process.env });
   if (!parsed.success) {
     const keys = parsed.error.issues.map(({ path }) => path.join("."));
     throw new Error(`Konfigurasi environment belum valid: ${keys.join(", ")}`);
