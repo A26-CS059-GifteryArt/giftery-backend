@@ -1,7 +1,6 @@
+import { MAX_ARTWORK_BYTES } from "../config/production-rules.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { ProductCategory } from "../generated/prisma/enums.js";
-
-const maxUploadBytes = 5 * 1024 * 1024;
 
 export async function getCatalogOptions(prisma: PrismaClient) {
   const filamentColors = await prisma.filamentColor.findMany({
@@ -22,9 +21,9 @@ export async function getCatalogOptions(prisma: PrismaClient) {
       maxFilamentColors3D: 4,
       baseShapes: ["Outline", "Disk", "Round sq.", "Six-side", "Heart", "Pill"],
       hangTabDiameterMm: { min: 3, max: 8, default: 4 },
-      maxUploadBytes,
+      maxUploadBytes: MAX_ARTWORK_BYTES,
     },
-    uvRules: { minDpi: 300, maxUploadBytes },
+    uvRules: { minDpi: 300, maxUploadBytes: MAX_ARTWORK_BYTES },
   };
 }
 
