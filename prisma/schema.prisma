@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProductCategory {
+  PUZZLE_KEYCAP
+  CLICKER_3D
+  CLICKER_2D_UV
+  KEYCHAIN_UV
+}
+
+enum DesignStatus {
+  APPROVED_FINAL
+}
+
+enum ReviewStatus {
+  PENDING_REVIEW
+  VERIFIED_DIGITAL
+  VERIFIED_PHYSICAL
+  NEEDS_CLARIFICATION
+  PRINTED
+}
+
+enum ComponentType {
+  KEYCAP
+  BASE
+  CLICKER_TOP
+  UV_LAYER
+  HANG_TAB
+}
+
+enum AssetType {
+  THREE_MF
+  STL
+  UV_IMAGE
+  ALIGNMENT_OVERLAY
+  PREVIEW_PNG
+  RAW_UPLOAD
+}
+
+enum PhysicalTestStatus {
+  NOT_TESTED
+  PASSED
+  FAILED
+}
+
+enum AdminRole {
+  ADMIN
+  OPERATOR
+}
+
+model AdminUser {
+  id           String              @id @default(cuid())
+  email        String              @unique
+  passwordHash String
+  name         String
+  role         AdminRole           @default(OPERATOR)
+  createdAt    DateTime            @default(now())
+  reviewLogs   OperatorReviewLog[]
+}
+
+model FilamentColor {
+  id        String  @id @default(cuid())
+  code      String  @unique
+  name      String
+  hex       String
+  isActive  Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model ShopeeMapping {
+  id           String          @id @default(cuid())
+  category     ProductCategory
+  variantKey   String          @unique
+  variantLabel String
+  priceIdr     Int
+  shopeeUrl    String
+  isSimulated  Boolean         @default(true)
+  confirmedAt  DateTime?
+  isActive     Boolean         @default(true)
+  updatedAt    DateTime        @updatedAt
+  designs      Design[]
+
+  @@index([category, isActive])
+}
+
+model Design {
+  id                   String              @id @default(cuid())
+  designCode           String              @unique
+  category             ProductCategory
+  status               DesignStatus        @default(APPROVED_FINAL)
+  reviewStatus         ReviewStatus        @default(PENDING_REVIEW)
+  title                String?
+  specSnapshotJson     Json
+  uvRegistrationJson   Json?
+  filamentSummaryJson  Json
+  shopeeMappingId      String
+  shopeeMapping        ShopeeMapping       @relation(fields: [shopeeMappingId], references: [id])
+  priceSnapshotIdr     Int
+  shopeeUrlSnapshot    String
+  variantLabelSnapshot String
+  isSimulatedMapping   Boolean             @default(true)
+  aiDraftLogId         String?             @unique
+  aiDraftLog           AiDraftLog?         @relation(fields: [aiDraftLogId], references: [id])
+  createdAt            DateTime            @default(now())
+  approvedAt           DateTime            @default(now())
+  components           DesignComponent[]
+  assets               ProductionAsset[]
+  reviewLogs           OperatorReviewLog[]
+
+  @@index([category])
+}
+
+model DesignComponent {
+  id            String        @id @default(cuid())
+  designId      String
+  design        Design        @relation(fields: [designId], references: [id], onDelete: Cascade)
+  sequenceOrder Int
+  componentType ComponentType
+  character     String?
+  fontName      String?
+  textColorHex  String?
+  bodyColorHex  String?
+  baseColorHex  String?
+  extruderSlot  Int?
+  metadataJson  Json?
+
+  @@index([designId, sequenceOrder])
+}
+
+model ProductionAsset {
+  id            String    @id @default(cuid())
+  designId      String
+  design        Design    @relation(fields: [designId], references: [id], onDelete: Cascade)
+  assetType     AssetType
+  storageDriver String
+  storageKey    String
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  widthPx       Int?
+  heightPx      Int?
+  dpi           Int?
+  metadataJson  Json?
+  createdAt     DateTime  @default(now())
+
+  @@index([designId, assetType])
+}
+
+model AiDraftLog {
+  id                 String   @id @default(cuid())
+  promptText         String
+  provider           String
+  modelName          String?
+  rawResponseJson    Json?
+  parsedDraftJson    Json?
+  clarificationsJson Json?
+  usedFallback       Boolean  @default(false)
+  latencyMs          Int?
+  createdAt          DateTime @default(now())
+  design             Design?
+}
+
+model OperatorReviewLog {
+  id                 String             @id @default(cuid())
+  designId           String
+  design             Design             @relation(fields: [designId], references: [id], onDelete: Cascade)
+  adminUserId        String
+  adminUser          AdminUser          @relation(fields: [adminUserId], references: [id])
+  fromStatus         ReviewStatus
+  toStatus           ReviewStatus
+  digitalCheckPassed Boolean            @default(false)
+  physicalTestStatus PhysicalTestStatus @default(NOT_TESTED)
+  notes              String?
+  createdAt          DateTime           @default(now())
+
+  @@index([designId, createdAt])
+}

@@ -1,15 +1,28 @@
 import "dotenv/config";
+import { resolve } from "node:path";
 import { z } from "zod";
 
-const postgresUrl = z.url({ protocol: /^postgres(?:ql)?$/ }).transform((value) => {
+export const postgresUrl = z.url({ protocol: /^postgres(?:ql)?$/ });
+
+export function databaseConnectionUrl(value: string, client: "pg" | "prisma-cli") {
   const url = new URL(value);
-  if (url.hostname.endsWith(".supabase.com") || url.hostname.endsWith(".supabase.co")) {
-    if (!url.searchParams.has("sslmode")) {
-      url.searchParams.set("sslmode", "require");
-    }
+  if (!url.hostname.endsWith(".pooler.supabase.com") && !url.hostname.endsWith(".supabase.co")) {
+    return value;
+  }
+
+  const params = url.searchParams;
+  const certificate = params.get("sslrootcert") ?? params.get("sslcert")
+    ?? resolve("prisma/certs/supabase-root-2021.crt");
+  params.set("sslrootcert", certificate);
+  if (client === "prisma-cli") {
+    params.set("sslmode", "require");
+    params.set("sslaccept", "strict");
+    params.set("sslcert", certificate);
+  } else {
+    params.set("sslmode", "verify-full");
   }
   return url.href;
-});
+}
 
 const databaseEnv = z.object({
   DATABASE_URL: postgresUrl,
