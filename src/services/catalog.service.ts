@@ -1,4 +1,4 @@
-import { MAX_ARTWORK_BYTES } from "../config/production-rules.js";
+import { MAX_ARTWORK_BYTES, MAX_CLICKER_3D_COLORS } from "../config/production-rules.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { ProductCategory } from "../generated/prisma/enums.js";
 
@@ -18,7 +18,7 @@ export async function getCatalogOptions(prisma: PrismaClient) {
       sizes: ["Kecil", "Sedang", "Besar"],
     },
     clickerRules: {
-      maxFilamentColors3D: 4,
+      maxFilamentColors3D: MAX_CLICKER_3D_COLORS,
       baseShapes: ["Outline", "Disk", "Round sq.", "Six-side", "Heart", "Pill"],
       hangTabDiameterMm: { min: 3, max: 8, default: 4 },
       maxUploadBytes: MAX_ARTWORK_BYTES,
