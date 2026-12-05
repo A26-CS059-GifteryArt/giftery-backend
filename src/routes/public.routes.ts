@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { Storage } from "../config/storage.js";
+import { artworkUploadController } from "../controllers/upload.controller.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { ProductCategory } from "../generated/prisma/enums.js";
+import { uploadArtwork } from "../middlewares/upload.middleware.js";
 import { getCatalogOptions, listShopeeMappings } from "../services/catalog.service.js";
 import { failure, success } from "../utils/api-response.js";
 
@@ -49,6 +51,8 @@ export function publicRoutes(prisma: PrismaClient, storage: Storage) {
 
     response.json(success(await listShopeeMappings(prisma, result.data)));
   });
+
+  router.post("/uploads/artwork", uploadArtwork, artworkUploadController(storage));
 
   return router;
 }

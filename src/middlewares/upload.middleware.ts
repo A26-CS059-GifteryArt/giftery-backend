@@ -50,9 +50,12 @@ export const uploadArtwork: RequestHandler = (request, response, next) => {
     }
 
     const body: Record<string, unknown> = request.body;
+    if (Object.keys(body).some((key) => key !== "removeWhiteBg")) {
+      response.status(400).json(failure("INVALID_FILE", "Form upload memuat field yang tidak didukung."));
+      return;
+    }
     const removeWhiteBg = body.removeWhiteBg;
-    if (Object.keys(body).some((key) => key !== "removeWhiteBg")
-      || (removeWhiteBg !== undefined && removeWhiteBg !== "true" && removeWhiteBg !== "false")) {
+    if (removeWhiteBg !== undefined && removeWhiteBg !== "true" && removeWhiteBg !== "false") {
       const message = "Parameter removeWhiteBg harus bernilai true atau false.";
       response.status(422).json(failure("VALIDATION_ERROR", message, [{ field: "removeWhiteBg", message }]));
       return;
