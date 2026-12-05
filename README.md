@@ -1,0 +1,123 @@
+# Giftery Art — Backend API (`A26-CS059`)
+
+Layanan backend untuk **Sistem Konfigurasi Visual Merchandise Custom dan Manajemen Spesifikasi Produksi Terpadu berbasis AI & Data Analytics** pada UMKM **Giftery Art** (Capstone Project Asah 2026 — Tim `A26-CS059`).
+
+---
+
+## Ringkasan Peran Backend
+
+Backend menjadi *source of truth* antara konfigurator pelanggan (Frontend), asisten AI keycap (tim AE), penyimpanan berkas produksi (Cloudflare R2), dan Dashboard Admin/Operator:
+
+1. **Validasi Aturan Produksi**: Memastikan konfigurasi `PUZZLE_KEYCAP`, `CLICKER_3D`, `CLICKER_2D_UV`, dan `KEYCHAIN_UV` memenuhi batasan mesin cetak 3D Bambu Lab A1 (maksimal 8 huruf keycap, batas 4 warna filamen AMS untuk varian 3D, dan batas area aman cetak UV).
+2. **Analisis Warna & Pengolahan Aset UV**: Menganalisis jumlah warna dominan gambar unggahan pelanggan untuk mengarahkan desain > 4 warna ke `CLICKER_2D_UV`, mengekspor gambar UV terkalibrasi (min. 300 DPI), serta menghasilkan gambar *overlay* keselarasan base 3D ↔ UV.
+3. **Penguncian Desain Final (Immutable)**: Mengunci satu versi final saat pelanggan menekan tombol setuju, menghasilkan **Kode Desain** unik berformat `GFT-XXXXXX`, serta menyimpan spesifikasi per komponen dan berkas produksi (`.3mf`, `.stl`, `UV_IMAGE`, `ALIGNMENT_OVERLAY`, `PREVIEW_PNG`) ke penyimpanan objek.
+4. **Pemetaan Listing & Harga Shopee**: Menyediakan varian, harga, dan tautan produk Shopee yang sesuai dengan konfigurasi final pelanggan.
+5. **Proxy Asisten AI Keycap**: Meneruskan permintaan teks pelanggan ke REST API model terlatih tim AE untuk menyusun draf keycap dan menandai bagian yang perlu diklarifikasi, dengan *graceful fallback* ke mode manual bila layanan AI tidak tersedia.
+6. **API Dashboard Admin & Operator**: Autentikasi admin/operator, pencarian berdasarkan Kode Desain, rincian komponen dan filamen AMS, tautan unduhan berkas siap cetak (signed URL), serta pencatatan status verifikasi digital/fisik operator.
+
+---
+
+## Stack Teknologi
+
+| Komponen | Teknologi Utama | Batas Free Tier (`PLAN.md`) | Alternatif Pengganti |
+| :--- | :--- | :--- | :--- |
+| Runtime & Framework | Node.js + Express.js + TypeScript | — | — |
+| ORM & Basis Data | Prisma ORM + Supabase (Hosted PostgreSQL) | 500 MB DB, 5 GB uncached egress/bln | Drizzle ORM, Neon PostgreSQL |
+| Object Storage | Cloudflare R2 (S3-compatible SDK) | 10 GB storage, 1 jt Class A, 10 jt Class B ops/bln, gratis egress | Local filesystem (`STORAGE_DRIVER=local` untuk dev) |
+| Validasi & Pengolahan Gambar | Zod + Sharp | — | — |
+| Autentikasi Admin | JSON Web Token (JWT) + bcrypt | — | — |
+| Hosting & DNS | Vercel Serverless / Node host + Cloudflare DNS | 100 GB bandwidth, 1 jt Function Invocations/bln (Hobby); 200 DNS records | Netlify |
+| Layanan AI Keycap | REST API Model Terlatih (Tim AE) + OpenAI (prototyping) | Bantuan AI hanya untuk draf keycap | Konfigurasi manual di frontend |
+
+---
+
+## Rencana Struktur Direktori
+
+```text
+backend/
+├── prisma/
+│   ├── schema.prisma          # Definisi model database PostgreSQL
+│   ├── migrations/            # Riwayat migrasi Prisma
+│   └── seed.ts                # Data awal warna filamen, akun admin, pemetaan Shopee
+├── src/
+│   ├── config/
+│   │   ├── env.ts             # Validasi environment variables (Zod)
+│   │   ├── prisma.ts          # Singleton PrismaClient
+│   │   └── storage.ts         # Adapter Cloudflare R2 & fallback lokal
+│   ├── middlewares/
+│   │   ├── auth.middleware.ts # Verifikasi JWT & role ADMIN/OPERATOR
+│   │   ├── error.middleware.ts# Standarisasi JSON error envelope
+│   │   └── upload.middleware.ts # Multer memory storage & batas ukuran/MIME
+│   ├── validators/
+│   │   ├── design.validator.ts# Skema Zod & aturan produksi per kategori
+│   │   └── admin.validator.ts # Skema Zod endpoint admin/operator
+│   ├── services/
+│   │   ├── catalog.service.ts # Opsi konfigurator & pemetaan Shopee
+│   │   ├── image.service.ts   # Analisis jumlah warna, ekspor UV PNG & overlay
+│   │   ├── ai-keycap.service.ts # Integrasi REST API AI + fallback handling
+│   │   ├── design.service.ts  # Generasi GFT-XXXXXX, penguncian final & R2 upload
+│   │   └── admin.service.ts   # Pencarian kode, signed URL, review log operator
+│   ├── controllers/
+│   │   ├── catalog.controller.ts
+│   │   ├── upload.controller.ts
+│   │   ├── ai.controller.ts
+│   │   ├── design.controller.ts
+│   │   └── admin.controller.ts
+│   ├── routes/
+│   │   ├── index.ts           # Router utama /api/v1
+│   │   ├── public.routes.ts
+│   │   └── admin.routes.ts
+│   ├── utils/
+│   │   ├── design-code.ts     # Generator GFT-XXXXXX (tanpa 0/O/1/I)
+│   │   └── api-response.ts    # Helper response { success, data / error }
+│   ├── app.ts                 # Setup Express, CORS, helmet, routes
+│   └── server.ts              # Entry point HTTP server
+├── tests/                     # Pengujian unit & integrasi API
+├── .env.example
+├── package.json
+└── tsconfig.json
+```
+
+---
+
+## Variabel Lingkungan (`.env`)
+
+| Variabel | Wajib | Keterangan |
+| :--- | :--- | :--- |
+| `PORT` | Ya | Port server lokal (default `4000`) |
+| `NODE_ENV` | Ya | `development` \| `production` \| `test` |
+| `CORS_ORIGIN` | Ya | Origin frontend yang diizinkan (mis. `http://localhost:3000`, domain Vercel) |
+| `DATABASE_URL` | Ya | Connection string pooled PostgreSQL (Supabase) |
+| `DIRECT_URL` | Ya | Direct connection string PostgreSQL untuk migrasi Prisma |
+| `JWT_SECRET` | Ya | Secret penandatanganan token sesi Admin/Operator |
+| `JWT_EXPIRES_IN` | Tidak | Masa berlaku token JWT (default `12h`) |
+| `STORAGE_DRIVER` | Ya | `local` (development) atau `r2` (Cloudflare R2) |
+| `LOCAL_STORAGE_DIR` | Jika `local` | Direktori penyimpanan berkas lokal sementara |
+| `R2_ACCOUNT_ID` | Jika `r2` | Account ID Cloudflare R2 |
+| `R2_ACCESS_KEY_ID` | Jika `r2` | Access Key ID token S3 R2 |
+| `R2_SECRET_ACCESS_KEY` | Jika `r2` | Secret Access Key token S3 R2 |
+| `R2_BUCKET_NAME` | Jika `r2` | Nama bucket R2 (mis. `giftery-production-assets`) |
+| `R2_PUBLIC_URL` | Tidak | Custom domain/public URL R2 bila diaktifkan (aset produksi tetap via signed URL) |
+| `AI_KEYCAP_API_URL` | Tidak | Base URL REST API model AI keycap (tim AE); jika kosong/gagal memicu fallback manual |
+| `AI_KEYCAP_API_KEY` | Tidak | Bearer/API key untuk autentikasi ke layanan AI keycap |
+| `OPENAI_API_KEY` | Tidak | Key OpenAI apabila dipakai untuk modul generatif rangkuman/klarifikasi |
+| `AI_REQUEST_TIMEOUT_MS` | Tidak | Timeout pemanggilan layanan AI dalam ms (default `8000`) |
+
+---
+
+## Batasan Cakupan MVP (Out of Scope)
+
+Sesuai `PLAN.md`, backend **tidak** mengerjakan fitur berikut:
+- Checkout, keranjang belanja, dan gateway pembayaran di dalam website.
+- Sinkronisasi otomatis API Shopee atau WhatsApp.
+- Perhitungan ongkos kirim kurir, manajemen stok gudang, dan penetapan harga grosir (*bulk pricing*).
+- Pengiriman perintah cetak langsung ke mesin printer 3D/UV (pemeriksaan dan eksekusi cetak tetap dilakukan manual oleh operator).
+
+---
+
+## Dokumen Terkait
+
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — Arsitektur sistem, pipeline aset 3D/UV, aturan validasi produksi, dan spesifikasi referensi `.3mf` Bambu Studio.
+- [DATABASE.md](./DATABASE.md) — Diagram ER, skema tabel Prisma lengkap, aturan *immutability*, dan rencana *seeding*.
+- [API_CONTRACT.md](./API_CONTRACT.md) — Spesifikasi endpoint REST `/api/v1`, skema request/response, kode error, dan kontrak ke layanan AI tim AE.
+- [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) — Tahapan implementasi berurutan, pembagian PIC, dan daftar verifikasi skenario uji.
