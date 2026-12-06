@@ -11,6 +11,7 @@ Layanan backend untuk **Sistem Konfigurasi Visual Merchandise Custom dan Manajem
 - [Rencana Struktur Direktori](#rencana-struktur-direktori)
 - [Variabel Lingkungan (`.env`)](#variabel-lingkungan-env)
 - [Menjalankan di Lokal](#menjalankan-di-lokal)
+- [CI/CD (GitHub Actions)](#cicd-github-actions)
 - [Batasan Cakupan MVP (Out of Scope)](#batasan-cakupan-mvp-out-of-scope)
 - [Dokumen Terkait](#dokumen-terkait)
 
@@ -204,6 +205,18 @@ npm test            # Jalankan pengujian (tsx --test tests/*.test.ts)
 npm run build       # Kompilasi TypeScript ke dist/
 npm start           # Jalankan hasil build produksi (node dist/src/server.js)
 ```
+
+---
+
+## CI/CD (GitHub Actions)
+
+Alur integrasi berkelanjutan didefinisikan pada [.github/workflows/ci.yml](./.github/workflows/ci.yml) menggunakan **Node.js 22**:
+
+- **Trigger**: berjalan otomatis pada setiap **Pull Request** ke `main`, **push** ke `main`, atau manual melalui `workflow_dispatch`.
+- **Job `check`**: menjalankan `npm ci` (otomatis `prisma generate`), `npm run typecheck`, `npm run lint`, `npm test` (`NODE_ENV=test`), dan `npm run build`.
+- **Job `migrate`**: hanya berjalan setelah `check` lolos saat push/merge ke `main` (atau `workflow_dispatch`) dengan `concurrency` terkunci agar migrasi tidak berjalan bersamaan; mengeksekusi `npm run db:migrate` (`prisma migrate deploy`) dan `npm run db:status`.
+- **GitHub Repository Secrets**: atur `DIRECT_URL` (atau `DATABASE_URL`) pada **Settings → Secrets and variables → Actions** di repository GitHub agar job `migrate` dapat terhubung ke basis data Supabase.
+- **Pembagian dengan Vercel**: seluruh pemeriksaan kualitas (`typecheck`, `lint`, `test`) dan migrasi database ditangani oleh GitHub Actions, sehingga Vercel hanya fokus pada proses install (`prisma generate`), build, dan deploy.
 
 ---
 

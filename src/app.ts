@@ -1,6 +1,6 @@
 import cors from "cors";
 import express from "express";
-import helmet from "helmet";
+import { default as helmet } from "helmet";
 import type { AppEnv } from "./config/env.js";
 import type { Storage } from "./config/storage.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
