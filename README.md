@@ -4,6 +4,18 @@ Layanan backend untuk **Sistem Konfigurasi Visual Merchandise Custom dan Manajem
 
 ---
 
+## Daftar Isi
+
+- [Ringkasan Peran Backend](#ringkasan-peran-backend)
+- [Stack Teknologi](#stack-teknologi)
+- [Rencana Struktur Direktori](#rencana-struktur-direktori)
+- [Variabel Lingkungan (`.env`)](#variabel-lingkungan-env)
+- [Menjalankan di Lokal](#menjalankan-di-lokal)
+- [Batasan Cakupan MVP (Out of Scope)](#batasan-cakupan-mvp-out-of-scope)
+- [Dokumen Terkait](#dokumen-terkait)
+
+---
+
 ## Ringkasan Peran Backend
 
 Backend menjadi *source of truth* antara konfigurator pelanggan (Frontend), asisten AI keycap (tim AE), penyimpanan berkas produksi (Cloudflare R2), dan Dashboard Admin/Operator:
@@ -89,8 +101,10 @@ backend/
 | `CORS_ORIGIN` | Ya | Origin frontend yang diizinkan (mis. `http://localhost:3000`, domain Vercel) |
 | `DATABASE_URL` | Ya | Connection string pooled PostgreSQL (Supabase) |
 | `DIRECT_URL` | Ya | Direct connection string PostgreSQL untuk migrasi Prisma |
-| `JWT_SECRET` | Ya | Secret penandatanganan token sesi Admin/Operator |
+| `JWT_SECRET` | Ya | Secret penandatanganan token sesi Admin/Operator (minimal **32 karakter**) |
 | `JWT_EXPIRES_IN` | Tidak | Masa berlaku token JWT (default `12h`) |
+| `SEED_ADMIN_PASSWORD` | Saat `db:seed` | Password awal akun `admin@gifteryart.id` pada environment `development`/`test` (min. **12 karakter**, maks. **72 byte**) |
+| `SEED_OPERATOR_PASSWORD` | Saat `db:seed` | Password awal akun `operator@gifteryart.id` pada environment `development`/`test` (min. **12 karakter**, maks. **72 byte**) |
 | `STORAGE_DRIVER` | Ya | `local` (development) atau `r2` (Cloudflare R2) |
 | `LOCAL_STORAGE_DIR` | Jika `local` | Direktori penyimpanan berkas lokal sementara |
 | `R2_ACCOUNT_ID` | Jika `r2` | Account ID Cloudflare R2 |
@@ -102,6 +116,94 @@ backend/
 | `AI_KEYCAP_API_KEY` | Tidak | Bearer/API key untuk autentikasi ke layanan AI keycap |
 | `OPENAI_API_KEY` | Tidak | Key OpenAI apabila dipakai untuk modul generatif rangkuman/klarifikasi |
 | `AI_REQUEST_TIMEOUT_MS` | Tidak | Timeout pemanggilan layanan AI dalam ms (default `8000`) |
+
+---
+
+## Menjalankan di Lokal
+
+### Prasyarat
+
+- **Node.js** `>= 22.13.0` (atau `>= 24.0.0`)
+- Basis data **PostgreSQL** (Supabase atau PostgreSQL lokal)
+
+### 1. Instal dependensi
+
+```bash
+npm ci
+```
+
+(`postinstall` akan otomatis menjalankan `prisma generate`.)
+
+### 2. Konfigurasi variabel lingkungan
+
+```bash
+cp .env.example .env
+```
+
+Sesuaikan isi `.env` untuk lingkungan lokal Anda:
+- Isi `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `SEED_ADMIN_PASSWORD`, dan `SEED_OPERATOR_PASSWORD`.
+- Gunakan `STORAGE_DRIVER=local` (`LOCAL_STORAGE_DIR=.storage`) untuk penyimpanan berkas lokal, atau isi kredensial Cloudflare R2 (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`) jika memakai `STORAGE_DRIVER=r2`.
+- Pastikan `CORS_ORIGIN` sesuai dengan URL frontend (default: `http://localhost:3000`).
+
+#### Cara generate secret & password sendiri
+
+Jangan pernah meng-commit file `.env` ke Git. Untuk nilai secret yang perlu dibuat sendiri:
+
+1. **`JWT_SECRET`** (wajib minimal **32 karakter**):
+
+   ```bash
+   # Menggunakan Node.js
+   node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+
+   # Atau menggunakan OpenSSL
+   openssl rand -base64 48
+   # atau format hex:
+   openssl rand -hex 32
+   ```
+
+2. **`SEED_ADMIN_PASSWORD` & `SEED_OPERATOR_PASSWORD`** (wajib minimal **12 karakter** dan maksimal **72 byte**, hanya dipakai saat `npm run db:seed` di `development`/`test` untuk akun `admin@gifteryart.id` dan `operator@gifteryart.id`):
+
+   Jalankan salah satu perintah berikut **dua kali** untuk menghasilkan dua password acak yang berbeda, atau isi dengan password kuat pilihan Anda sendiri:
+
+   ```bash
+   # Menggunakan Node.js
+   node -e "console.log(require('node:crypto').randomBytes(18).toString('base64url'))"
+
+   # Atau menggunakan OpenSSL
+   openssl rand -base64 18
+   ```
+
+### 3. Siapkan basis data
+
+```bash
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+```
+
+Anda dapat memeriksa status migrasi kapan saja dengan:
+
+```bash
+npm run db:status
+```
+
+### 4. Jalankan server development
+
+```bash
+npm run dev
+```
+
+Server API akan berjalan pada `http://localhost:4000`. Pastikan server aktif dengan mengakses `GET http://localhost:4000/api/v1/health`.
+
+### 5. Skrip yang tersedia
+
+```bash
+npm run typecheck   # Pemeriksaan tipe TypeScript
+npm run lint        # ESLint
+npm test            # Jalankan pengujian (tsx --test tests/*.test.ts)
+npm run build       # Kompilasi TypeScript ke dist/
+npm start           # Jalankan hasil build produksi (node dist/src/server.js)
+```
 
 ---
 
