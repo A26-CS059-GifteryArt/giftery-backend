@@ -1,8 +1,10 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import cors from "cors";
 import express from "express";
 import helmet, { type HelmetOptions } from "helmet";
-import type { AppEnv } from "./config/env.js";
-import type { Storage } from "./config/storage.js";
+import { loadEnv, type AppEnv } from "./config/env.js";
+import { createPrisma } from "./config/prisma.js";
+import { createStorage, type Storage } from "./config/storage.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { handleError, notFound } from "./middlewares/error.middleware.js";
 import { apiRouter } from "./routes/index.js";
@@ -24,4 +26,20 @@ export function createApp(env: AppEnv, prisma: PrismaClient, storage: Storage) {
   app.use(notFound);
   app.use(handleError);
   return app;
+}
+
+let cachedApp: express.Express | undefined;
+
+function getDefaultApp() {
+  if (!cachedApp) {
+    const env = loadEnv();
+    const prisma = createPrisma(env.DATABASE_URL);
+    const storage = createStorage(env);
+    cachedApp = createApp(env, prisma, storage);
+  }
+  return cachedApp;
+}
+
+export default function handler(req: IncomingMessage, res: ServerResponse) {
+  return getDefaultApp()(req, res);
 }
