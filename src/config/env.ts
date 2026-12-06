@@ -32,7 +32,7 @@ const databaseEnv = z.object({
 const baseEnv = databaseEnv.extend({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  CORS_ORIGIN: z.httpUrl().transform((value) => new URL(value).origin).default("http://localhost:3000"),
+  CORS_ORIGIN: z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin).default("http://localhost:3000"),
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().min(1).default("12h"),
 });
