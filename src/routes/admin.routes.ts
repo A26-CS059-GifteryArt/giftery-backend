@@ -2,10 +2,11 @@ import { Router } from "express";
 import type { AppEnv } from "../config/env.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { requireDashboardAuth, type DashboardLocals } from "../middlewares/auth.middleware.js";
+import { getAdminDesign, listAdminDesigns } from "../services/admin-design.service.js";
 import { dashboardAuth } from "../services/auth.service.js";
 import { ApiError } from "../utils/api-error.js";
 import { success } from "../utils/api-response.js";
-import { adminCredentials, parseAdminInput } from "../validators/admin.validator.js";
+import { adminCredentials, adminDesignFilters, parseAdminInput } from "../validators/admin.validator.js";
 
 export function adminRoutes(prisma: PrismaClient, env: AppEnv) {
   const router = Router();
@@ -27,6 +28,15 @@ export function adminRoutes(prisma: PrismaClient, env: AppEnv) {
 
   router.get<never, unknown, unknown, unknown, DashboardLocals>("/auth/me", (_request, response) => {
     response.json(success(response.locals.user));
+  });
+
+  router.get("/designs", async (request, response) => {
+    const filters = parseAdminInput(adminDesignFilters, request.query);
+    response.json(success(await listAdminDesigns(prisma, filters)));
+  });
+
+  router.get("/designs/:code", async (request, response) => {
+    response.json(success(await getAdminDesign(prisma, request.params.code)));
   });
 
   return router;
