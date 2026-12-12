@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { access, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { Readable } from "node:stream";
-import { GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { AppEnv } from "./env.js";
 
@@ -16,7 +16,11 @@ export interface Storage {
   check(): Promise<void>;
   upload(key: string, body: Buffer, contentType: string): Promise<void>;
   download(key: string): Promise<StorageDownload>;
+  read(key: string, maxBytes: number): Promise<Buffer | null>;
+  remove(key: string): Promise<void>;
 }
+
+export class StorageSizeError extends Error {}
 
 function storageKey(key: string) {
   const segments = key.split("/");
@@ -53,6 +57,23 @@ function localStorage(directory: string): Storage {
       const file = await open(pathFor(key), "r");
       return { type: "stream", stream: file.createReadStream() };
     },
+    async read(key, maxBytes) {
+      const file = await open(pathFor(key), "r").catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (!file) return null;
+      try {
+        const { size } = await file.stat();
+        if (size > maxBytes) throw new StorageSizeError();
+        return await file.readFile();
+      } finally {
+        await file.close();
+      }
+    },
+    async remove(key) {
+      await rm(pathFor(key), { force: true });
+    },
   };
 }
 
@@ -81,12 +102,37 @@ function r2Storage(env: Extract<AppEnv, { STORAGE_DRIVER: "r2" }>): Storage {
         Key: storageKey(key),
         Body: body,
         ContentType: contentType,
-      }));
+      }), { abortSignal: AbortSignal.timeout(30_000) });
     },
     async download(key) {
       const command = new GetObjectCommand({ Bucket: bucket, Key: storageKey(key) });
       const url = await getSignedUrl(client, command, { expiresIn: 15 * 60 });
       return { type: "signed-url", url };
+    },
+    async read(key, maxBytes) {
+      const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey(key) }), {
+        abortSignal: AbortSignal.timeout(15_000),
+      }).catch((error: unknown) => {
+        if (error instanceof Error && (error.name === "NoSuchKey" || error.name === "NotFound")) return null;
+        throw error;
+      });
+      if (!object?.Body) return null;
+      if (!(Symbol.asyncIterator in object.Body)) throw new Error("Stream R2 tidak tersedia.");
+      const stream = object.Body as Readable;
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of stream) {
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+        size += bytes.length;
+        if (size > maxBytes) throw new StorageSizeError();
+        chunks.push(bytes);
+      }
+      return Buffer.concat(chunks, size);
+    },
+    async remove(key) {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: storageKey(key) }), {
+        abortSignal: AbortSignal.timeout(15_000),
+      });
     },
   };
 }

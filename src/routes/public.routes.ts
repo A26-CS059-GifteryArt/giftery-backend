@@ -7,6 +7,7 @@ import { ProductCategory } from "../generated/prisma/enums.js";
 import { uploadArtwork } from "../middlewares/upload.middleware.js";
 import { getCatalogOptions, listShopeeMappings } from "../services/catalog.service.js";
 import { failure, success } from "../utils/api-response.js";
+import { designRoutes } from "./design.routes.js";
 
 const categoryQuery = z.enum(ProductCategory).optional();
 
@@ -53,6 +54,7 @@ export function publicRoutes(prisma: PrismaClient, storage: Storage) {
   });
 
   router.post("/uploads/artwork", uploadArtwork, artworkUploadController(storage));
+  router.use("/designs", designRoutes(prisma, storage));
 
   return router;
 }

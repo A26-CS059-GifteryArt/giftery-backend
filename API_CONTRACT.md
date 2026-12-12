@@ -229,6 +229,11 @@ Meneruskan permintaan teks pelanggan ke REST API model terlatih tim AE untuk men
 ### 2.6 `POST /api/v1/designs/validate`
 Memvalidasi spesifikasi sebelum pelanggan menekan tombol setuju (mengembalikan pesan error per field atau rekomendasi pengalihan `CLICKER_3D` → `CLICKER_2D_UV`).
 
+- `PUZZLE_KEYCAP` menerima 1–8 karakter `A-Z`/`0-9`. Array `letters` mengikuti urutan `text`. Setiap huruf memakai `fontName` sendiri bila dikirim, atau mewarisi `fontName` desain.
+- `CLICKER_3D` menerima `baseShape`, `baseColorHex`, `hangTab` (default `false`), `holeDiameterMm` (default `4` saat hang tab aktif), dan `switchCount` (default `1`). Untuk artwork teks, sertakan `text` dan array `artworkColors` berisi warna hex. Untuk gambar, kirim `uploadToken` dari endpoint upload. `artworkColors` opsional untuk menentukan warna filamen yang dipakai. Server tetap menganalisis warna gambar dan menghitung warna base dalam palet produksi.
+- `CLICKER_2D_UV` dan `KEYCHAIN_UV` menerima `baseShape`, `baseColorHex`, `uvRegistration`, dan `uploadToken`. `baseOutlineMm` berupa array titik `[xMm, yMm]` relatif terhadap pusat base, dan wajib untuk shape `Outline`. Kontur yang disertakan dipakai untuk overlay. Jika memakai shape katalog tanpa kontur, overlay memakai garis acuan berdasarkan shape dan dimensi yang dikirim.
+- Untuk kategori dengan artwork, `removeWhiteBg` pada spesifikasi berupa boolean. Nilai default `true` untuk `CLICKER_3D` dan `false` untuk kategori UV. `configuration` opsional menyimpan konfigurasi tambahan bersama desain final.
+
 **Request Body (contoh `PUZZLE_KEYCAP`):**
 ```json
 {
@@ -295,10 +300,12 @@ Mengunci satu versi desain final, menyimpan rincian komponen ke PostgreSQL, meng
 - **Content-Type**: `multipart/form-data`
 - **Field**:
   - `spec`: JSON string berisi spesifikasi lengkap sesuai `category` (plus opsional `aiDraftLogId` dan `uvRegistration` untuk `CLICKER_2D_UV` / `KEYCHAIN_UV`).
-  - `model3mf`: File `.3mf` hasil ekspor frontend (wajib untuk semua kategori yang memakai part 3D).
-  - `previewPng`: File `.png` thumbnail pratinjau 3D.
-  - `artworkFile`: File gambar asli pelanggan (atau `uploadToken` dari `/uploads/artwork`).
-  - `modelStl`: File `.stl` opsional.
+  - `model3mf`: Arsip `.3mf` hasil ekspor frontend, wajib untuk semua kategori (maks. 20 MiB).
+  - `previewPng`: Thumbnail `.png` pratinjau 3D, wajib (maks. 5 MiB).
+  - `artworkFile`: File gambar asli pelanggan (maks. 5 MiB). Untuk menggunakan upload sebelumnya, sertakan `uploadToken` pada `spec` atau sebagai field form.
+  - `modelStl`: File `.stl` opsional (maks. 20 MiB).
+
+`UV_IMAGE` mencakup area aman cetak. `ALIGNMENT_OVERLAY` mencakup seluruh dimensi base dan menandai origin serta garis area aman. Keduanya memakai pusat, skala, rotasi, offset, dan DPI yang sama. Sumber raster harus memiliki resolusi asli yang cukup pada ukuran cetaknya.
 
 **Contoh `uvRegistration` pada `spec` (untuk `CLICKER_2D_UV` & `KEYCHAIN_UV`):**
 ```json
