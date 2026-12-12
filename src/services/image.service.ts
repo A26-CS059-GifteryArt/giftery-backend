@@ -1,8 +1,8 @@
 import sharp from "sharp";
-import { MAX_CLICKER_3D_COLORS } from "../config/production-rules.js";
+import { MAX_CLICKER_3D_COLORS, MAX_IMAGE_PIXELS } from "../config/production-rules.js";
 import { ProductCategory } from "../generated/prisma/enums.js";
 
-const maxInputPixels = 40_000_000;
+import { mmToPixels, uvPlacement, type UvDesignSpec } from "../validators/design.validator.js";
 const maxAnalysisSide = 512;
 const colorDistance = 32;
 const minimumCoverage = 0.01;
@@ -132,7 +132,7 @@ export async function analyzeArtwork(buffer: Buffer, removeWhiteBg = true) {
   const invalidImage = () => {
     throw new ArtworkAnalysisError("INVALID_FILE", "Artwork tidak bisa dibaca atau melebihi resolusi 40 megapiksel.");
   };
-  const image = sharp(buffer, { limitInputPixels: maxInputPixels });
+  const image = sharp(buffer, { limitInputPixels: MAX_IMAGE_PIXELS });
   const metadata = await image.metadata().catch(invalidImage);
   if ((metadata.pages ?? 1) > 1) {
     throw new ArtworkAnalysisError("INVALID_FILE", "Gunakan artwork statis dengan satu frame.");
@@ -167,4 +167,70 @@ export async function analyzeArtwork(buffer: Buffer, removeWhiteBg = true) {
     warningMessage: eligibleFor3D ? undefined
       : `Motif memiliki ${detectedColorCount} warna (melebihi batas ${MAX_CLICKER_3D_COLORS} warna filamen cetak 3D). Disarankan menggunakan Clicker 2D (UV).`,
   };
+}
+
+function baseOutline(spec: UvDesignSpec) {
+  const { baseWidthMm: width, baseHeightMm: height } = spec.uvRegistration;
+  if (spec.baseOutlineMm) {
+    const points = spec.baseOutlineMm.map(([x, y]) => `${x},${-y}`).join(" ");
+    return `<polygon points="${points}" vector-effect="non-scaling-stroke"/>`;
+  }
+
+  const outlines: Record<Exclude<UvDesignSpec["baseShape"], "Outline">, string> = {
+    Disk: '<ellipse rx="0.495" ry="0.495" vector-effect="non-scaling-stroke"/>',
+    "Round sq.": '<rect x="-0.495" y="-0.495" width="0.99" height="0.99" rx="0.13" vector-effect="non-scaling-stroke"/>',
+    "Six-side": '<polygon points="-0.495,0 -0.25,-0.495 0.25,-0.495 0.495,0 0.25,0.495 -0.25,0.495" vector-effect="non-scaling-stroke"/>',
+    Heart: '<path d="M0,.495 C-.16,.32 -.495,.06 -.495,-.19 C-.495,-.49 -.15,-.59 0,-.30 C.15,-.59 .495,-.49 .495,-.19 C.495,.06 .16,.32 0,.495 Z" vector-effect="non-scaling-stroke"/>',
+    Pill: `<rect x="-0.495" y="-0.495" width="0.99" height="0.99" rx="${Math.min(width, height) / (2 * width)}" ry="${Math.min(width, height) / (2 * height)}" vector-effect="non-scaling-stroke"/>`,
+  };
+  if (spec.baseShape === "Outline") throw new Error("Kontur base Outline tidak tersedia.");
+  return `<g transform="scale(${width} ${height})">${outlines[spec.baseShape]}</g>`;
+}
+
+async function renderUvCanvas(widthMm: number, heightMm: number, dpi: number, contents: string) {
+  const widthPx = mmToPixels(widthMm, dpi);
+  const heightPx = mmToPixels(heightMm, dpi);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+    width="${widthPx}" height="${heightPx}" viewBox="${-widthMm / 2} ${-heightMm / 2} ${widthMm} ${heightMm}"
+    preserveAspectRatio="none">${contents}</svg>`;
+  const buffer = await sharp(Buffer.from(svg), { limitInputPixels: MAX_IMAGE_PIXELS }).png().withMetadata({ density: dpi }).toBuffer();
+  return { buffer, widthPx, heightPx, dpi };
+}
+
+export async function generateUvAssets(
+  source: Buffer,
+  sourceMime: string,
+  spec: UvDesignSpec,
+  dimensions: { widthPx: number; heightPx: number },
+) {
+  const uv = spec.uvRegistration;
+  const vector = sourceMime === "image/svg+xml";
+  const placement = uvPlacement(uv, dimensions, vector);
+  const density = vector
+    ? Math.min(100_000, Math.ceil(72 * Math.max(1, placement.widthPx / dimensions.widthPx, placement.heightPx / dimensions.heightPx)))
+    : undefined;
+  const raster = sharp(source, { limitInputPixels: MAX_IMAGE_PIXELS, density })
+    .autoOrient().resize(placement.widthPx, placement.heightPx, { fit: "fill" }).toColourspace("srgb").ensureAlpha();
+  let preview: Buffer;
+  if (spec.removeWhiteBg) {
+    const { data, info } = await raster.raw().toBuffer({ resolveWithObject: true });
+    removeWhiteBackground(data, info.width, info.height);
+    preview = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+  } else {
+    preview = await raster.png().toBuffer();
+  }
+
+  // SVG's Y-down coordinates must invert the registration's Y-up offset.
+  const art = `<g transform="translate(${uv.offsetXMm} ${-uv.offsetYMm}) rotate(${uv.rotationDeg % 360})">
+    <image x="${-placement.widthMm / 2}" y="${-placement.heightMm / 2}" width="${placement.widthMm}"
+      height="${placement.heightMm}" preserveAspectRatio="none" xlink:href="data:image/png;base64,${preview.toString("base64")}"/>
+    </g>`;
+  const image = await renderUvCanvas(uv.printAreaWidthMm, uv.printAreaHeightMm, uv.dpi, art);
+  const guide = `
+    <g fill="none" stroke="#263B56" stroke-width="0.35">${baseOutline(spec)}</g>
+    <rect x="${-uv.printAreaWidthMm / 2}" y="${-uv.printAreaHeightMm / 2}" width="${uv.printAreaWidthMm}"
+      height="${uv.printAreaHeightMm}" fill="none" stroke="#006A86" stroke-width="0.25" stroke-dasharray="0.8 0.6"/>
+    <path d="M -1.4,0 H 1.4 M 0,-1.4 V 1.4" fill="none" stroke="#F11D56" stroke-width="0.3"/>`;
+  const overlay = await renderUvCanvas(uv.baseWidthMm, uv.baseHeightMm, uv.dpi, art + guide);
+  return { image, overlay };
 }
