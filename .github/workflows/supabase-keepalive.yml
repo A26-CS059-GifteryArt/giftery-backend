@@ -1,0 +1,69 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Ping Supabase PostgreSQL
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Run keep-alive query
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { resolve } from "node:path";
+          import pg from "pg";
+
+          const rawUrl = process.env.DIRECT_URL || process.env.DATABASE_URL;
+          if (!rawUrl) {
+            console.error("::error::Set secret DIRECT_URL atau DATABASE_URL di repository GitHub.");
+            process.exit(1);
+          }
+
+          const url = new URL(rawUrl);
+          if (url.hostname.endsWith(".pooler.supabase.com") || url.hostname.endsWith(".supabase.co")) {
+            const certificate = url.searchParams.get("sslrootcert")
+              ?? url.searchParams.get("sslcert")
+              ?? resolve("prisma/certs/supabase-root-2021.crt");
+            url.searchParams.set("sslrootcert", certificate);
+            url.searchParams.set("sslmode", "verify-full");
+          }
+
+          const client = new pg.Client({
+            connectionString: url.href,
+            connectionTimeoutMillis: 10_000,
+          });
+
+          try {
+            await client.connect();
+            const result = await client.query("SELECT 1 AS ok, NOW() AS checked_at");
+            console.log("Supabase keep-alive OK:", result.rows[0]);
+          } finally {
+            await client.end().catch(() => {});
+          }
+          EOF
