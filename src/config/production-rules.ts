@@ -1,2 +1,11 @@
 export const MAX_ARTWORK_BYTES = 5 * 1024 * 1024;
 export const MAX_CLICKER_3D_COLORS = 4;
+export const KEYCAP_MAX_LENGTH = 8;
+export const KEYCAP_FONTS = ["Sans", "Serif", "Mono", "Rounded"] as const;
+export const KEYCAP_CASING_STYLES = ["Smooth", "Bubbly"] as const;
+export const KEYCAP_SIZES = ["Kecil", "Sedang", "Besar"] as const;
+export const BASE_SHAPES = ["Outline", "Disk", "Round sq.", "Six-side", "Heart", "Pill"] as const;
+export const HANG_TAB_DIAMETER_MM = { min: 3, max: 8, default: 4 } as const;
+export const MIN_UV_DPI = 300;
+export const MAX_BASE_SIDE_MM = 256;
+export const MAX_IMAGE_PIXELS = 40_000_000;

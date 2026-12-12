@@ -1,4 +1,7 @@
-import { MAX_ARTWORK_BYTES, MAX_CLICKER_3D_COLORS } from "../config/production-rules.js";
+import {
+  BASE_SHAPES, HANG_TAB_DIAMETER_MM, KEYCAP_CASING_STYLES, KEYCAP_FONTS, KEYCAP_MAX_LENGTH, KEYCAP_SIZES,
+  MAX_ARTWORK_BYTES, MAX_CLICKER_3D_COLORS, MIN_UV_DPI,
+} from "../config/production-rules.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { ProductCategory } from "../generated/prisma/enums.js";
 
@@ -12,18 +15,18 @@ export async function getCatalogOptions(prisma: PrismaClient) {
   return {
     filamentColors,
     keycapRules: {
-      maxLength: 8,
-      supportedFonts: ["Sans", "Serif", "Mono", "Rounded"],
-      casingStyles: ["Smooth", "Bubbly"],
-      sizes: ["Kecil", "Sedang", "Besar"],
+      maxLength: KEYCAP_MAX_LENGTH,
+      supportedFonts: KEYCAP_FONTS,
+      casingStyles: KEYCAP_CASING_STYLES,
+      sizes: KEYCAP_SIZES,
     },
     clickerRules: {
       maxFilamentColors3D: MAX_CLICKER_3D_COLORS,
-      baseShapes: ["Outline", "Disk", "Round sq.", "Six-side", "Heart", "Pill"],
-      hangTabDiameterMm: { min: 3, max: 8, default: 4 },
+      baseShapes: BASE_SHAPES,
+      hangTabDiameterMm: HANG_TAB_DIAMETER_MM,
       maxUploadBytes: MAX_ARTWORK_BYTES,
     },
-    uvRules: { minDpi: 300, maxUploadBytes: MAX_ARTWORK_BYTES },
+    uvRules: { minDpi: MIN_UV_DPI, maxUploadBytes: MAX_ARTWORK_BYTES },
   };
 }
 
