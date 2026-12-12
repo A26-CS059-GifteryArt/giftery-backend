@@ -26,6 +26,28 @@ export const adminReviewUpdate = z.object({
 });
 export type AdminReviewUpdate = z.output<typeof adminReviewUpdate>;
 
+const mappingFields = {
+  variantLabel: z.string().trim().min(1).max(200),
+  priceIdr: z.number().int().positive().max(2_147_483_647),
+  shopeeUrl: z.string().trim().max(2048).pipe(z.url({ protocol: /^https?$/ })).refine((value) => {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  }, "Tautan Shopee tidak boleh berisi kredensial."),
+  isSimulated: z.boolean(),
+};
+
+export const adminMappingCreate = z.strictObject({
+  ...mappingFields,
+  category: z.enum(ProductCategory),
+  variantKey: z.string().trim().min(1).max(128),
+  isSimulated: z.boolean().default(true),
+});
+export const adminMappingUpdate = z.strictObject(mappingFields).partial()
+  .refine((value) => Object.keys(value).length > 0, "Sertakan setidaknya satu perubahan.");
+
+export type AdminMappingCreate = z.output<typeof adminMappingCreate>;
+export type AdminMappingUpdate = z.output<typeof adminMappingUpdate>;
+
 export function parseAdminInput<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
   if (!result.success) {

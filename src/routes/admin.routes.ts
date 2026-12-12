@@ -3,13 +3,17 @@ import { Router } from "express";
 import type { AppEnv } from "../config/env.js";
 import type { Storage } from "../config/storage.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
-import { requireDashboardAuth, type DashboardLocals } from "../middlewares/auth.middleware.js";
+import { AdminRole } from "../generated/prisma/enums.js";
+import { requireDashboardAuth, requireDashboardRole, type DashboardLocals } from "../middlewares/auth.middleware.js";
 import { adminAssetDownload } from "../services/admin-asset.service.js";
 import { getAdminDesign, listAdminDesigns, updateAdminReview } from "../services/admin-design.service.js";
+import { createAdminShopeeMapping, listAdminShopeeMappings, updateAdminShopeeMapping } from "../services/admin-mapping.service.js";
 import { dashboardAuth } from "../services/auth.service.js";
 import { ApiError } from "../utils/api-error.js";
 import { success } from "../utils/api-response.js";
-import { adminCredentials, adminDesignFilters, adminReviewUpdate, parseAdminInput } from "../validators/admin.validator.js";
+import {
+  adminCredentials, adminDesignFilters, adminMappingCreate, adminMappingUpdate, adminReviewUpdate, parseAdminInput,
+} from "../validators/admin.validator.js";
 
 export function adminRoutes(prisma: PrismaClient, env: AppEnv, storage: Storage) {
   const router = Router();
@@ -57,6 +61,22 @@ export function adminRoutes(prisma: PrismaClient, env: AppEnv, storage: Storage)
   router.patch<{ code: string }, unknown, unknown, unknown, DashboardLocals>("/designs/:code/review", async (request, response) => {
     const review = parseAdminInput(adminReviewUpdate, request.body);
     response.json(success(await updateAdminReview(prisma, request.params.code, response.locals.user.id, review)));
+  });
+
+  router.use("/shopee-mappings", requireDashboardRole(AdminRole.ADMIN));
+
+  router.get("/shopee-mappings", async (_request, response) => {
+    response.json(success(await listAdminShopeeMappings(prisma)));
+  });
+
+  router.post("/shopee-mappings", async (request, response) => {
+    const mapping = parseAdminInput(adminMappingCreate, request.body);
+    response.status(201).json(success(await createAdminShopeeMapping(prisma, mapping)));
+  });
+
+  router.patch("/shopee-mappings/:id", async (request, response) => {
+    const mapping = parseAdminInput(adminMappingUpdate, request.body);
+    response.json(success(await updateAdminShopeeMapping(prisma, request.params.id, mapping)));
   });
 
   return router;
