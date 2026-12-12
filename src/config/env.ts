@@ -29,10 +29,13 @@ const databaseEnv = z.object({
   DIRECT_URL: postgresUrl.optional(),
 });
 
+const httpOrigin = z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin);
+
 const baseEnv = databaseEnv.extend({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  CORS_ORIGIN: z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin).default("http://localhost:3000"),
+  CORS_ORIGIN: httpOrigin.default("http://localhost:3000"),
+  DASHBOARD_CORS_ORIGIN: httpOrigin.optional(),
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().min(1).default("12h"),
 });

@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { failure } from "../utils/api-response.js";
-import { DesignError } from "../utils/design-error.js";
+import { ApiError } from "../utils/api-error.js";
 
 export const notFound: RequestHandler = (_request, response) => {
   response.status(404).json(failure("NOT_FOUND", "Endpoint tidak ditemukan."));
@@ -12,7 +12,7 @@ export const handleError: ErrorRequestHandler = (error: unknown, _request, respo
     return;
   }
 
-  if (error instanceof DesignError) {
+  if (error instanceof ApiError) {
     response.status(error.status).json(failure(error.code, error.message, error.details));
     return;
   }

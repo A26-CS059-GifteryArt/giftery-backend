@@ -20,9 +20,10 @@ export function createApp(env: AppEnv, prisma: PrismaClient, storage: Storage) {
   const app = express();
   app.disable("x-powered-by");
   app.use(createHelmet());
-  app.use(cors({ origin: env.CORS_ORIGIN }));
+  const origins = env.DASHBOARD_CORS_ORIGIN ? [env.CORS_ORIGIN, env.DASHBOARD_CORS_ORIGIN] : [env.CORS_ORIGIN];
+  app.use(cors({ origin: origins }));
   app.use(express.json());
-  app.use("/api/v1", apiRouter(prisma, storage));
+  app.use("/api/v1", apiRouter(prisma, storage, env));
   app.use(notFound);
   app.use(handleError);
   return app;
