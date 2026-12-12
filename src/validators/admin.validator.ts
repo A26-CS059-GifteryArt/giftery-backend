@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ProductCategory, ReviewStatus } from "../generated/prisma/enums.js";
+import { PhysicalTestStatus, ProductCategory, ReviewStatus } from "../generated/prisma/enums.js";
 import { ApiError } from "../utils/api-error.js";
 
 export const adminCredentials = z.object({
@@ -17,6 +17,14 @@ export const adminDesignFilters = z.object({
   limit: positiveQueryInt(100).default(20),
 });
 export type AdminDesignFilters = z.output<typeof adminDesignFilters>;
+
+export const adminReviewUpdate = z.object({
+  reviewStatus: z.enum(ReviewStatus),
+  digitalCheckPassed: z.boolean(),
+  physicalTestStatus: z.enum(PhysicalTestStatus),
+  notes: z.string().trim().max(4000).optional(),
+});
+export type AdminReviewUpdate = z.output<typeof adminReviewUpdate>;
 
 export function parseAdminInput<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);

@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { DesignStatus } from "../generated/prisma/enums.js";
 import { ApiError } from "../utils/api-error.js";
 import { designCodePattern } from "../utils/design-code.js";
-import type { AdminDesignFilters } from "../validators/admin.validator.js";
+import type { AdminDesignFilters, AdminReviewUpdate } from "../validators/admin.validator.js";
 
 const summarySelect = {
   id: true, designCode: true, category: true, status: true, reviewStatus: true, title: true, approvedAt: true,
@@ -117,4 +117,38 @@ export async function getAdminDesign(prisma: PrismaClient, input: string) {
   });
   if (!detail) throw designNotFound();
   return designDetail(detail);
+}
+
+export async function updateAdminReview(prisma: PrismaClient, inputCode: string, adminUserId: string, review: AdminReviewUpdate) {
+  const designCode = adminDesignCode(inputCode);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const current = await prisma.design.findUnique({
+      where: { designCode, status: DesignStatus.APPROVED_FINAL },
+      select: { id: true, reviewStatus: true },
+    });
+    if (!current) throw designNotFound();
+
+    try {
+      // Only update the status we observed, and write its audit row in the same transaction.
+      const updated = await prisma.design.update({
+        where: { id: current.id, reviewStatus: current.reviewStatus },
+        data: {
+          reviewStatus: review.reviewStatus,
+          reviewLogs: { create: {
+            adminUserId,
+            fromStatus: current.reviewStatus,
+            toStatus: review.reviewStatus,
+            digitalCheckPassed: review.digitalCheckPassed,
+            physicalTestStatus: review.physicalTestStatus,
+            notes: review.notes || null,
+          } },
+        },
+        select: detailSelect,
+      });
+      return designDetail(updated);
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2025") throw error;
+    }
+  }
+  throw new ApiError(409, "REVIEW_CONFLICT", "Status review baru saja diperbarui. Coba lagi.");
 }

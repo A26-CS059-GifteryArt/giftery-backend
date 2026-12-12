@@ -5,11 +5,11 @@ import type { Storage } from "../config/storage.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { requireDashboardAuth, type DashboardLocals } from "../middlewares/auth.middleware.js";
 import { adminAssetDownload } from "../services/admin-asset.service.js";
-import { getAdminDesign, listAdminDesigns } from "../services/admin-design.service.js";
+import { getAdminDesign, listAdminDesigns, updateAdminReview } from "../services/admin-design.service.js";
 import { dashboardAuth } from "../services/auth.service.js";
 import { ApiError } from "../utils/api-error.js";
 import { success } from "../utils/api-response.js";
-import { adminCredentials, adminDesignFilters, parseAdminInput } from "../validators/admin.validator.js";
+import { adminCredentials, adminDesignFilters, adminReviewUpdate, parseAdminInput } from "../validators/admin.validator.js";
 
 export function adminRoutes(prisma: PrismaClient, env: AppEnv, storage: Storage) {
   const router = Router();
@@ -52,6 +52,11 @@ export function adminRoutes(prisma: PrismaClient, env: AppEnv, storage: Storage)
     }
     response.attachment(fileName).type(mimeType).set("Content-Length", String(sizeBytes));
     await pipeline(download.stream, response);
+  });
+
+  router.patch<{ code: string }, unknown, unknown, unknown, DashboardLocals>("/designs/:code/review", async (request, response) => {
+    const review = parseAdminInput(adminReviewUpdate, request.body);
+    response.json(success(await updateAdminReview(prisma, request.params.code, response.locals.user.id, review)));
   });
 
   return router;
