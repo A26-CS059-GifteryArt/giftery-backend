@@ -47,6 +47,7 @@ const appEnv = z.discriminatedUnion("STORAGE_DRIVER", [
   }),
   baseEnv.extend({
     STORAGE_DRIVER: z.literal("r2"),
+    LOCAL_STORAGE_DIR: z.string().min(1).optional(),
     R2_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/i),
     R2_ACCESS_KEY_ID: z.string().min(1),
     R2_SECRET_ACCESS_KEY: z.string().min(1),

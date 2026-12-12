@@ -1,14 +1,17 @@
+import { pipeline } from "node:stream/promises";
 import { Router } from "express";
 import type { AppEnv } from "../config/env.js";
+import type { Storage } from "../config/storage.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { requireDashboardAuth, type DashboardLocals } from "../middlewares/auth.middleware.js";
+import { adminAssetDownload } from "../services/admin-asset.service.js";
 import { getAdminDesign, listAdminDesigns } from "../services/admin-design.service.js";
 import { dashboardAuth } from "../services/auth.service.js";
 import { ApiError } from "../utils/api-error.js";
 import { success } from "../utils/api-response.js";
 import { adminCredentials, adminDesignFilters, parseAdminInput } from "../validators/admin.validator.js";
 
-export function adminRoutes(prisma: PrismaClient, env: AppEnv) {
+export function adminRoutes(prisma: PrismaClient, env: AppEnv, storage: Storage) {
   const router = Router();
   const auth = dashboardAuth(prisma, env);
 
@@ -37,6 +40,18 @@ export function adminRoutes(prisma: PrismaClient, env: AppEnv) {
 
   router.get("/designs/:code", async (request, response) => {
     response.json(success(await getAdminDesign(prisma, request.params.code)));
+  });
+
+  router.get("/designs/:code/assets/:assetId/download", async (request, response) => {
+    const { download, fileName, mimeType, sizeBytes } = await adminAssetDownload(
+      prisma, env, storage, request.params.code, request.params.assetId,
+    );
+    if (download.type === "signed-url") {
+      response.json(success({ url: download.url }));
+      return;
+    }
+    response.attachment(fileName).type(mimeType).set("Content-Length", String(sizeBytes));
+    await pipeline(download.stream, response);
   });
 
   return router;

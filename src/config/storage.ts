@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -15,7 +15,7 @@ export interface Storage {
   driver: AppEnv["STORAGE_DRIVER"];
   check(): Promise<void>;
   upload(key: string, body: Buffer, contentType: string): Promise<void>;
-  download(key: string): Promise<StorageDownload>;
+  download(key: string, attachmentName?: string): Promise<StorageDownload>;
   read(key: string, maxBytes: number): Promise<Buffer | null>;
   remove(key: string): Promise<void>;
 }
@@ -104,8 +104,12 @@ function r2Storage(env: Extract<AppEnv, { STORAGE_DRIVER: "r2" }>): Storage {
         ContentType: contentType,
       }), { abortSignal: AbortSignal.timeout(30_000) });
     },
-    async download(key) {
-      const command = new GetObjectCommand({ Bucket: bucket, Key: storageKey(key) });
+    async download(key, attachmentName) {
+      const fileName = attachmentName ? basename(attachmentName).replace(/[^a-z\d._ -]/gi, "_") : undefined;
+      const command = new GetObjectCommand({
+        Bucket: bucket, Key: storageKey(key),
+        ResponseContentDisposition: fileName ? `attachment; filename="${fileName}"` : undefined,
+      });
       const url = await getSignedUrl(client, command, { expiresIn: 15 * 60 });
       return { type: "signed-url", url };
     },
