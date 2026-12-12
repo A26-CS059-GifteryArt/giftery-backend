@@ -130,7 +130,7 @@ export async function updateAdminReview(prisma: PrismaClient, inputCode: string,
 
     try {
       // Only update the status we observed, and write its audit row in the same transaction.
-      const updated = await prisma.design.update({
+      await prisma.design.update({
         where: { id: current.id, reviewStatus: current.reviewStatus },
         data: {
           reviewStatus: review.reviewStatus,
@@ -143,12 +143,13 @@ export async function updateAdminReview(prisma: PrismaClient, inputCode: string,
             notes: review.notes || null,
           } },
         },
-        select: detailSelect,
+        select: { id: true },
       });
-      return designDetail(updated);
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2025") throw error;
+      continue;
     }
+    return getAdminDesign(prisma, designCode);
   }
   throw new ApiError(409, "REVIEW_CONFLICT", "Status review baru saja diperbarui. Coba lagi.");
 }
