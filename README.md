@@ -99,7 +99,8 @@ backend/
 | :--- | :--- | :--- |
 | `PORT` | Ya | Port server lokal (default `4000`) |
 | `NODE_ENV` | Ya | `development` \| `production` \| `test` |
-| `CORS_ORIGIN` | Ya | Origin frontend yang diizinkan (mis. `http://localhost:3000`, domain Vercel) |
+| `CORS_ORIGIN` | Ya | Origin frontend pelanggan yang diizinkan (mis. `http://localhost:3000`, domain Vercel) |
+| `DASHBOARD_CORS_ORIGIN` | Tidak | Origin dashboard admin (`giftery-dashboard`) yang diizinkan tanpa path (mis. `http://localhost:3001`) |
 | `DATABASE_URL` | Ya | Connection string pooled PostgreSQL (Supabase) |
 | `DIRECT_URL` | Ya | Direct connection string PostgreSQL untuk migrasi Prisma |
 | `JWT_SECRET` | Ya | Secret penandatanganan token sesi Admin/Operator (minimal **32 karakter**) |
@@ -144,7 +145,7 @@ cp .env.example .env
 Sesuaikan isi `.env` untuk lingkungan lokal Anda:
 - Isi `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `SEED_ADMIN_PASSWORD`, dan `SEED_OPERATOR_PASSWORD`.
 - Gunakan `STORAGE_DRIVER=local` (`LOCAL_STORAGE_DIR=.storage`) untuk penyimpanan berkas lokal, atau isi kredensial Cloudflare R2 (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`) jika memakai `STORAGE_DRIVER=r2`.
-- Pastikan `CORS_ORIGIN` sesuai dengan URL frontend (default: `http://localhost:3000`).
+- Pastikan `CORS_ORIGIN` sesuai dengan URL frontend (default: `http://localhost:3000`), dan atur `DASHBOARD_CORS_ORIGIN=http://localhost:3001` bila menjalankan `giftery-dashboard` pada port terpisah.
 
 #### Cara generate secret & password sendiri
 

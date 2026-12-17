@@ -467,7 +467,7 @@ Membuka rincian lengkap desain untuk persiapan cetak/rakit.
 - Jika `:code` tidak dikenal → **`404 DESIGN_NOT_FOUND`**.
 
 ### 3.5 `GET /api/v1/admin/designs/:code/assets/:assetId/download`
-Mengembalikan signed URL Cloudflare R2 (berlaku 15 menit) atau men-stream file lokal langsung dengan header `Content-Disposition: attachment`.
+Mengembalikan signed URL Cloudflare R2 (berlaku 15 menit) atau men-stream file lokal langsung. Untuk `ALIGNMENT_OVERLAY` dan `PREVIEW_PNG`, berkas disajikan *inline* (tanpa memaksa `Content-Disposition: attachment`) agar dapat dirender langsung di dashboard; sedangkan berkas unduhan produksi (`THREE_MF`, `STL`, `UV_IMAGE`, `RAW_UPLOAD`) menggunakan header `Content-Disposition: attachment`.
 
 ### 3.6 `PATCH /api/v1/admin/designs/:code/review`
 Mencatat hasil pemeriksaan operator (validasi digital dimensi/orientasi dan status uji fisik).
