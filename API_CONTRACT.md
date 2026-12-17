@@ -356,6 +356,7 @@ Mengambil ringkasan publik satu desain berdasarkan kode (digunakan halaman `/des
 
 - **`data.spec`** berisi spesifikasi pratinjau `PUZZLE_KEYCAP` dengan `category`, `text`, `fontName`, `size`, `baseColorHex`, dan `letters`. Setiap huruf berisi `character`, `textColorHex`, `bodyColorHex`, `casingStyle`, serta `fontName` bila tersedia. Nilainya `null` untuk kategori lain atau saat spesifikasi tersimpan tidak dapat dibaca.
 - **`data.previewPath`** berisi path `/api/v1/designs/{code}/preview` jika desain memiliki aset PNG pratinjau, atau `null` jika aset belum tercatat. Gunakan origin API sebagai basis URL path ini.
+- **`data.modelPreviewPath`** berisi path `/api/v1/designs/{code}/preview-model` jika desain `CLICKER_3D` memiliki model tersimpan, atau `null` untuk kategori lain dan desain tanpa model. Gunakan origin API sebagai basis URL path ini.
 - **Error `404 DESIGN_NOT_FOUND`** jika `:code` tidak ditemukan.
 
 ### 2.9 `GET /api/v1/designs/:code/preview`
@@ -364,6 +365,14 @@ Mengambil `PREVIEW_PNG` dari desain final. Respons `200 OK` berisi biner `image/
 
 - **`404 DESIGN_NOT_FOUND`** jika kode desain tidak ditemukan.
 - **`404 DESIGN_PREVIEW_NOT_FOUND`** jika desain tidak memiliki PNG pratinjau atau berkasnya tidak ditemukan.
+- **`503 STORAGE_UNAVAILABLE`** jika penyimpanan tidak dapat diakses.
+
+### 2.10 `GET /api/v1/designs/:code/preview-model`
+
+Mengambil model pratinjau interaktif `CLICKER_3D` yang sudah disetujui. Respons `200 OK` berisi biner `model/3mf` dengan geometri, warna, dan susunan komponen dari desain yang tersimpan. FE bisa membaca `response.arrayBuffer()` dengan parser 3MF yang juga dipakai viewer dashboard.
+
+- **`404 DESIGN_NOT_FOUND`** jika kode desain tidak ditemukan.
+- **`404 DESIGN_PREVIEW_NOT_FOUND`** jika kategori tidak didukung, model belum tersedia, atau model tersimpan tidak dapat dibuat menjadi pratinjau. Gunakan PNG dari `data.previewPath` sebagai cadangan.
 - **`503 STORAGE_UNAVAILABLE`** jika penyimpanan tidak dapat diakses.
 
 ---

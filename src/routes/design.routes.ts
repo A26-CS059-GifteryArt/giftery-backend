@@ -63,5 +63,12 @@ export function designRoutes(prisma: PrismaClient, storage: Storage, env: AppEnv
       "Cross-Origin-Resource-Policy": "cross-origin",
     }).send(preview);
   });
+  router.get("/:code/preview-model", async (request, response) => {
+    const preview = await readDesignPreview(prisma, env, storage, request.params.code, "model");
+    response.type("model/3mf").set({
+      "Cache-Control": "private, max-age=300",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+    }).send(preview);
+  });
   return router;
 }

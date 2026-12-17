@@ -1,4 +1,5 @@
 export const MAX_ARTWORK_BYTES = 5 * 1024 * 1024;
+export const MAX_DESIGN_MODEL_BYTES = 20 * 1024 * 1024;
 export const MAX_CLICKER_3D_COLORS = 4;
 export const KEYCAP_MAX_LENGTH = 8;
 export const KEYCAP_FONTS = ["Sans", "Serif", "Mono", "Rounded"] as const;

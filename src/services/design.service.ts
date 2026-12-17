@@ -1,17 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { AppEnv } from "../config/env.js";
-import { MAX_ARTWORK_BYTES, MAX_CLICKER_3D_COLORS } from "../config/production-rules.js";
+import { MAX_ARTWORK_BYTES, MAX_CLICKER_3D_COLORS, MAX_DESIGN_MODEL_BYTES } from "../config/production-rules.js";
 import { storageForDriver, StorageSizeError, type Storage } from "../config/storage.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
-import { AssetType, ComponentType, ProductCategory } from "../generated/prisma/enums.js";
+import { AssetType, ComponentType, DesignStatus, ProductCategory } from "../generated/prisma/enums.js";
 import { createDesignCode, designCodePattern } from "../utils/design-code.js";
 import { DesignError, invalidDesign } from "../utils/design-error.js";
 import { parseDesignSpec, puzzlePreviewSchema, uvPlacement, validateClickerColors, type DesignSpec } from "../validators/design.validator.js";
 import { invalidFile, modelAssets, readArtworkFile, type DesignAsset, type DesignFiles } from "./design-assets.js";
+import { createClickerPreviewModel } from "./design-preview-model.js";
 import { analyzeArtwork, ArtworkAnalysisError, generateUvAssets } from "./image.service.js";
 
 const maxCodeAttempts = 8;
-const previewAssetFilter = { assetType: AssetType.PREVIEW_PNG, mimeType: "image/png" } satisfies Prisma.ProductionAssetWhereInput;
+const previewAssets = {
+  image: { assetType: AssetType.PREVIEW_PNG, mimeType: "image/png" },
+  model: { assetType: AssetType.THREE_MF, mimeType: "model/3mf" },
+} satisfies Record<string, Prisma.ProductionAssetWhereInput>;
 const publicDesignSelect = {
   designCode: true,
   category: true,
@@ -324,27 +328,38 @@ export async function lookupDesign(prisma: PrismaClient, input: string) {
     where: { designCode },
     select: {
       ...publicDesignSelect,
-      assets: { where: previewAssetFilter, select: { id: true }, take: 1 },
+      assets: { where: { OR: Object.values(previewAssets) }, select: { assetType: true } },
     },
   });
   if (!row) throw designNotFound();
   const preview = row.category === ProductCategory.PUZZLE_KEYCAP
     ? puzzlePreviewSchema.safeParse(row.specSnapshotJson)
     : undefined;
+  const hasAsset = (type: AssetType) => row.assets.some(asset => asset.assetType === type);
   return {
     ...publicDesign(row),
     spec: preview?.success ? preview.data : null,
-    previewPath: row.assets.length ? `/api/v1/designs/${row.designCode}/preview` : null,
+    previewPath: hasAsset(AssetType.PREVIEW_PNG) ? `/api/v1/designs/${row.designCode}/preview` : null,
+    modelPreviewPath: row.category === ProductCategory.CLICKER_3D && hasAsset(AssetType.THREE_MF)
+      ? `/api/v1/designs/${row.designCode}/preview-model`
+      : null,
   };
 }
 
-export async function readDesignPreview(prisma: PrismaClient, env: AppEnv, storage: Storage, input: string) {
+function previewNotFound() {
+  return new DesignError(404, "DESIGN_PREVIEW_NOT_FOUND", "Pratinjau desain tidak tersedia.");
+}
+
+export async function readDesignPreview(
+  prisma: PrismaClient, env: AppEnv, storage: Storage, input: string, format: keyof typeof previewAssets = "image",
+) {
   const designCode = lookupCode(input);
   const design = await prisma.design.findUnique({
-    where: { designCode },
+    where: { designCode, status: DesignStatus.APPROVED_FINAL },
     select: {
+      category: true,
       assets: {
-        where: previewAssetFilter,
+        where: previewAssets[format],
         select: { storageDriver: true, storageKey: true },
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -352,15 +367,22 @@ export async function readDesignPreview(prisma: PrismaClient, env: AppEnv, stora
     },
   });
   if (!design) throw designNotFound();
+  if (format === "model" && design.category !== ProductCategory.CLICKER_3D) throw previewNotFound();
 
   const asset = design.assets[0];
-  if (asset) {
-    const assetStorage = storageForDriver(env, storage, asset.storageDriver);
-    if (!assetStorage) throw storageUnavailable();
-    const preview = await assetStorage.read(asset.storageKey, MAX_ARTWORK_BYTES).catch(() => {
-      throw storageUnavailable();
-    });
-    if (preview) return preview;
+  if (!asset) throw previewNotFound();
+  const assetStorage = storageForDriver(env, storage, asset.storageDriver);
+  if (!assetStorage) throw storageUnavailable();
+
+  const maxBytes = format === "model" ? MAX_DESIGN_MODEL_BYTES : MAX_ARTWORK_BYTES;
+  const bytes = await assetStorage.read(asset.storageKey, maxBytes).catch(() => {
+    throw storageUnavailable();
+  });
+  if (!bytes) throw previewNotFound();
+  if (format === "image") return bytes;
+  try {
+    return createClickerPreviewModel(bytes);
+  } catch {
+    throw previewNotFound();
   }
-  throw new DesignError(404, "DESIGN_PREVIEW_NOT_FOUND", "Pratinjau desain tidak tersedia.");
 }

@@ -1,11 +1,11 @@
 import type { RequestHandler } from "express";
 import multer from "multer";
+import { MAX_DESIGN_MODEL_BYTES } from "../config/production-rules.js";
 import { failure } from "../utils/api-response.js";
 
-const maxModelBytes = 20 * 1024 * 1024;
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: maxModelBytes + 1, files: 4, fields: 2, fieldSize: 256 * 1024, parts: 7 },
+  limits: { fileSize: MAX_DESIGN_MODEL_BYTES + 1, files: 4, fields: 2, fieldSize: 256 * 1024, parts: 7 },
 }).fields([
   { name: "model3mf", maxCount: 1 },
   { name: "previewPng", maxCount: 1 },

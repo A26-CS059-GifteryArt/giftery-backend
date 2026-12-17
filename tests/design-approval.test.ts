@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
+import { strToU8, strFromU8, unzipSync, zipSync } from "fflate";
 import sharp from "sharp";
 import { createApp } from "../src/app.js";
 import type { AppEnv } from "../src/config/env.js";
@@ -54,12 +55,15 @@ function approvalFixture(outcome: "storage-error" | "db-error" | "ack-error") {
       findUnique: async ({ where, select }: { where: { id?: string; designCode?: string }; select: Prisma.DesignSelect }) => {
         if (!committed || (where.id !== committed.id && where.designCode !== committed.designCode)) return null;
         const assetQuery = typeof select.assets === "object" ? select.assets : undefined;
+        const filter = assetQuery?.where;
+        const filters = filter?.OR ?? (filter ? [filter] : []);
         const stored = committed.assets?.create;
         const records = Array.isArray(stored) ? stored : [];
         return {
           ...committed, status: "APPROVED_FINAL", approvedAt: new Date("2026-12-12T00:00:00Z"),
           _count: { components: 2 }, shopeeMapping: { variantKey: currentMapping.variantKey },
-          assets: records.filter((asset) => asset.assetType === assetQuery?.where?.assetType && asset.mimeType === assetQuery?.where?.mimeType),
+          assets: records.filter(asset => filters.some(condition =>
+            asset.assetType === condition.assetType && asset.mimeType === condition.mimeType)),
         };
       },
       create: async ({ data }: { data: DesignData }) => {
@@ -93,18 +97,17 @@ test("preserves final assets when the database committed before the response was
   assert.equal(approved.summary.switchCount, 1);
   currentMapping.variantKey = "CHANGED";
   currentMapping.priceIdr = 50_000;
-  const { spec, previewPath, ...lookup } = await lookupDesign(prisma, approved.designCode.toLowerCase());
+  const { spec, previewPath, modelPreviewPath, ...lookup } = await lookupDesign(prisma, approved.designCode.toLowerCase());
   assert.deepEqual(lookup, approved);
   assert.deepEqual(spec, keycap);
   assert.equal(previewPath, `/api/v1/designs/${approved.designCode}/preview`);
+  assert.equal(modelPreviewPath, null);
   assert.equal(lookup.shopee.variantKey, "KEYCAP_1");
   assert.equal(lookup.shopee.priceIdr, 12_000);
   assert.equal(JSON.stringify(lookup).includes("storageKey"), false);
 });
 
-test("serves only the stored preview PNG via the public URL advertised by the design detail", async () => {
-  const { prisma, storage, assets } = approvalFixture("ack-error");
-  const approved = await approveDesign(prisma, storage, keycap, files);
+async function withDesignApi(prisma: PrismaClient, storage: Storage, run: (base: string, origin: string) => Promise<void>) {
   const env: AppEnv = {
     NODE_ENV: "test", PORT: 4000, CORS_ORIGIN: "https://frontend.example.com",
     DATABASE_URL: "postgresql://localhost:5432/preview_test", JWT_EXPIRES_IN: "12h",
@@ -115,7 +118,16 @@ test("serves only the stored preview PNG via the public URL advertised by the de
   try {
     const address = server.address();
     assert.ok(address && typeof address !== "string");
-    const base = `http://127.0.0.1:${address.port}`;
+    await run(`http://127.0.0.1:${address.port}`, env.CORS_ORIGIN);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+test("serves only the stored preview PNG via the public URL advertised by the design detail", async () => {
+  const { prisma, storage, assets } = approvalFixture("ack-error");
+  const approved = await approveDesign(prisma, storage, keycap, files);
+  await withDesignApi(prisma, storage, async (base, origin) => {
     const details = await fetch(`${base}/api/v1/designs/${approved.designCode}`);
     assert.equal(details.status, 200);
     const { data } = await details.json();
@@ -123,7 +135,7 @@ test("serves only the stored preview PNG via the public URL advertised by the de
     assert.deepEqual(data.spec, keycap);
 
     const imageUrl = new URL(data.previewPath, base);
-    const image = await fetch(imageUrl, { headers: { Origin: env.CORS_ORIGIN } });
+    const image = await fetch(imageUrl, { headers: { Origin: origin } });
     assert.equal(image.status, 200);
     assert.equal(image.headers.get("content-type"), "image/png");
     assert.equal(image.headers.get("cross-origin-resource-policy"), "cross-origin");
@@ -138,7 +150,57 @@ test("serves only the stored preview PNG via the public URL advertised by the de
     const missingDesign = await fetch(`${base}/api/v1/designs/INVALID/preview`);
     assert.equal(missingDesign.status, 404);
     assert.equal((await missingDesign.json()).error.code, "DESIGN_NOT_FOUND");
-  } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  }
+    const unsupported = await fetch(`${base}/api/v1/designs/${approved.designCode}/preview-model`);
+    assert.equal(unsupported.status, 404);
+    assert.equal((await unsupported.json()).error.code, "DESIGN_PREVIEW_NOT_FOUND");
+  });
+});
+
+test("serves a Clicker preview 3MF with the stored geometry and colors without production metadata", async () => {
+  const entries = unzipSync(model);
+  const path = "3D/3dmodel.model";
+  entries[path] = strToU8(`<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" unit="millimeter">
+    <metadata name="private">production note</metadata><resources>
+    <basematerials id="1"><base name="Filament" displaycolor="#FF88AAFF"/></basematerials>
+    <object id="2" type="model" pid="1" pindex="0"><mesh><vertices>
+    <vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/>
+    </vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>
+    <object id="3" type="model"><components><component objectid="2"/></components></object>
+    </resources><build><item objectid="3" transform="1 0 0 0 1 0 0 0 1 25 30 0"/></build></model>`);
+  entries["Metadata/settings.config"] = strToU8("private slicer settings");
+  const productionModel = Buffer.from(zipSync(entries));
+  const { prisma, storage, assets } = approvalFixture("ack-error");
+  const approved = await approveDesign(prisma, storage, {
+    category: "CLICKER_3D", text: "TES", baseShape: "Disk", baseColorHex: "#FFFFFF", artworkColors: ["#FF88AA"],
+  }, { ...files, model3mf: { buffer: productionModel, mimetype: "model/3mf" } });
+
+  await withDesignApi(prisma, storage, async (base, origin) => {
+    const details = await fetch(`${base}/api/v1/designs/${approved.designCode}`);
+    assert.equal(details.status, 200);
+    const { data } = await details.json();
+    assert.equal(data.modelPreviewPath, `/api/v1/designs/${approved.designCode}/preview-model`);
+    assert.equal(data.previewPath, `/api/v1/designs/${approved.designCode}/preview`);
+
+    const url = new URL(data.modelPreviewPath, base);
+    const response = await fetch(url, { headers: { Origin: origin } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "model/3mf");
+    assert.equal(response.headers.get("access-control-allow-origin"), origin);
+    const result = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    assert.deepEqual(Object.keys(result).sort(), [path, "[Content_Types].xml", "_rels/.rels"].sort());
+    const xml = strFromU8(result[path]);
+    assert.match(xml, /displaycolor="#FF88AAFF"/);
+    assert.match(xml, /<triangle v1="0" v2="1" v3="2"\/>/);
+    assert.match(xml, /<component objectid="2"\/>/);
+    assert.match(xml, /<item objectid="3" transform="1 0 0 0 1 0 0 0 1 25 30 0"\/>/);
+    assert.doesNotMatch(xml, /metadata|production note/);
+
+    const modelKey = [...assets.keys()].find(key => key.endsWith("/model.3mf"));
+    assert.ok(modelKey);
+    assert.deepEqual(assets.get(modelKey), productionModel);
+    assets.set(modelKey, Buffer.from("invalid ZIP"));
+    const unavailable = await fetch(url);
+    assert.equal(unavailable.status, 404);
+    assert.equal((await unavailable.json()).error.code, "DESIGN_PREVIEW_NOT_FOUND");
+  });
 });
