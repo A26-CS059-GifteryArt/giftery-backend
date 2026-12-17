@@ -44,6 +44,7 @@ function approvalFixture(outcome: "storage-error" | "db-error" | "ack-error") {
     priceIdr: 12_000, shopeeUrl: "https://shopee.co.id/gifteryart", isSimulated: true,
   };
   const dataClient = {
+    aiDraftLog: { findUnique: async () => ({ usedFallback: false, design: null }) },
     shopeeMapping: { findUnique: async () => currentMapping },
     filamentColor: { findMany: async () => [] },
     design: {
@@ -77,14 +78,17 @@ test("rolls back staged files if the transaction did not commit", async () => {
 
 test("preserves final assets when the database committed before the response was lost", async () => {
   const { prisma, storage, assets, currentMapping } = approvalFixture("ack-error");
-  const approved = await approveDesign(prisma, storage, keycap, files);
+  const approved = await approveDesign(prisma, storage, {
+    ...keycap, aiDraftLogId: "private-draft", configuration: { privateField: "private-value" },
+  }, files);
   assert.equal(assets.size, 2);
   assert.match(approved.designCode, /^GFT-[A-HJ-NP-Z2-9]{6}$/);
   assert.equal(approved.summary.switchCount, 1);
   currentMapping.variantKey = "CHANGED";
   currentMapping.priceIdr = 50_000;
-  const lookup = await lookupDesign(prisma, approved.designCode.toLowerCase());
+  const { spec, ...lookup } = await lookupDesign(prisma, approved.designCode.toLowerCase());
   assert.deepEqual(lookup, approved);
+  assert.deepEqual(spec, keycap);
   assert.equal(lookup.shopee.variantKey, "KEYCAP_1");
   assert.equal(lookup.shopee.priceIdr, 12_000);
   assert.equal(JSON.stringify(lookup).includes("storageKey"), false);

@@ -43,22 +43,28 @@ const uvBase = {
   uvRegistration,
   baseOutlineMm: z.array(point).min(3).max(1024).optional(),
 };
+const puzzleDesignSchema = z.object({
+  ...common,
+  category: z.literal(ProductCategory.PUZZLE_KEYCAP),
+  text: z.string().regex(/^[A-Z0-9]+$/, "Gunakan huruf A–Z atau angka 0–9.").max(KEYCAP_MAX_LENGTH),
+  fontName: z.enum(KEYCAP_FONTS),
+  size: z.enum(KEYCAP_SIZES),
+  letters: z.array(z.object({
+    character: z.string().regex(/^[A-Z0-9]$/),
+    fontName: z.enum(KEYCAP_FONTS).optional(),
+    textColorHex: hex,
+    bodyColorHex: hex,
+    casingStyle: z.enum(KEYCAP_CASING_STYLES),
+  })).min(1).max(KEYCAP_MAX_LENGTH),
+  aiDraftLogId: z.string().trim().min(1).max(128).optional(),
+});
+
+export const puzzlePreviewSchema = puzzleDesignSchema.pick({
+  category: true, text: true, fontName: true, size: true, baseColorHex: true, letters: true,
+});
+
 const designSchema = z.discriminatedUnion("category", [
-  z.object({
-    ...common,
-    category: z.literal(ProductCategory.PUZZLE_KEYCAP),
-    text: z.string().regex(/^[A-Z0-9]+$/, "Gunakan huruf A–Z atau angka 0–9.").max(KEYCAP_MAX_LENGTH),
-    fontName: z.enum(KEYCAP_FONTS),
-    size: z.enum(KEYCAP_SIZES),
-    letters: z.array(z.object({
-      character: z.string().regex(/^[A-Z0-9]$/),
-      fontName: z.enum(KEYCAP_FONTS).optional(),
-      textColorHex: hex,
-      bodyColorHex: hex,
-      casingStyle: z.enum(KEYCAP_CASING_STYLES),
-    })).min(1).max(KEYCAP_MAX_LENGTH),
-    aiDraftLogId: z.string().trim().min(1).max(128).optional(),
-  }),
+  puzzleDesignSchema,
   z.object({
     ...base,
     category: z.literal(ProductCategory.CLICKER_3D),

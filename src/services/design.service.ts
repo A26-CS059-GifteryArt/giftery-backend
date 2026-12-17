@@ -5,7 +5,7 @@ import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { AssetType, ComponentType, ProductCategory } from "../generated/prisma/enums.js";
 import { createDesignCode, designCodePattern } from "../utils/design-code.js";
 import { DesignError, invalidDesign } from "../utils/design-error.js";
-import { parseDesignSpec, uvPlacement, validateClickerColors, type DesignSpec } from "../validators/design.validator.js";
+import { parseDesignSpec, puzzlePreviewSchema, uvPlacement, validateClickerColors, type DesignSpec } from "../validators/design.validator.js";
 import { invalidFile, modelAssets, readArtworkFile, type DesignAsset, type DesignFiles } from "./design-assets.js";
 import { analyzeArtwork, ArtworkAnalysisError, generateUvAssets } from "./image.service.js";
 
@@ -312,5 +312,8 @@ export async function lookupDesign(prisma: PrismaClient, input: string) {
     ? await prisma.design.findUnique({ where: { designCode }, select: publicDesignSelect })
     : null;
   if (!row) throw new DesignError(404, "DESIGN_NOT_FOUND", "Kode desain tidak ditemukan.");
-  return publicDesign(row);
+  const preview = row.category === ProductCategory.PUZZLE_KEYCAP
+    ? puzzlePreviewSchema.safeParse(row.specSnapshotJson)
+    : undefined;
+  return { ...publicDesign(row), spec: preview?.success ? preview.data : null };
 }

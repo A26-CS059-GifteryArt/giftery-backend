@@ -354,6 +354,7 @@ Mengunci satu versi desain final, menyimpan rincian komponen ke PostgreSQL, meng
 ### 2.8 `GET /api/v1/designs/:code`
 Mengambil ringkasan publik satu desain berdasarkan kode (digunakan halaman `/desain/[code]` untuk pelanggan melihat kembali kode dan tautan Shopee). Tidak mengembalikan berkas produksi mentah ataupun catatan operator.
 
+- **`data.spec`** berisi spesifikasi pratinjau `PUZZLE_KEYCAP` dengan `category`, `text`, `fontName`, `size`, `baseColorHex`, dan `letters`. Setiap huruf berisi `character`, `textColorHex`, `bodyColorHex`, `casingStyle`, serta `fontName` bila tersedia. Nilainya `null` untuk kategori lain atau saat spesifikasi tersimpan tidak dapat dibaca.
 - **Error `404 DESIGN_NOT_FOUND`** jika `:code` tidak ditemukan.
 
 ---
