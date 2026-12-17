@@ -29,7 +29,8 @@ export async function adminAssetDownload(prisma: PrismaClient, env: AppEnv, stor
     assetStorage = createStorage({ ...env, STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: env.LOCAL_STORAGE_DIR ?? ".storage" });
   }
 
-  const attachment = asset.assetType === AssetType.ALIGNMENT_OVERLAY ? undefined : asset.fileName;
+  const inlineAsset = asset.assetType === AssetType.ALIGNMENT_OVERLAY || asset.assetType === AssetType.PREVIEW_PNG;
+  const attachment = inlineAsset ? undefined : asset.fileName;
   const download = await assetStorage.download(asset.storageKey, attachment).catch((error: unknown) => {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") throw assetNotFound();
     throw new ApiError(503, "STORAGE_UNAVAILABLE", "Penyimpanan berkas belum dapat diakses.");
