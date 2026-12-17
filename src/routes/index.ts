@@ -8,6 +8,6 @@ import { publicRoutes } from "./public.routes.js";
 export function apiRouter(prisma: PrismaClient, storage: Storage, env: AppEnv) {
   const router = Router();
   router.use("/admin", adminRoutes(prisma, env, storage));
-  router.use(publicRoutes(prisma, storage));
+  router.use(publicRoutes(prisma, storage, env));
   return router;
 }

@@ -147,3 +147,9 @@ export function createStorage(env: AppEnv): Storage {
   }
   return localStorage(env.LOCAL_STORAGE_DIR);
 }
+
+export function storageForDriver(env: AppEnv, storage: Storage, driver: string) {
+  if (driver === storage.driver) return storage;
+  if (driver === "local") return localStorage(env.LOCAL_STORAGE_DIR ?? ".storage");
+  return undefined;
+}

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import type { AppEnv } from "../config/env.js";
 import { MAX_ARTWORK_BYTES, MAX_CLICKER_3D_COLORS } from "../config/production-rules.js";
-import { StorageSizeError, type Storage } from "../config/storage.js";
+import { storageForDriver, StorageSizeError, type Storage } from "../config/storage.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { AssetType, ComponentType, ProductCategory } from "../generated/prisma/enums.js";
 import { createDesignCode, designCodePattern } from "../utils/design-code.js";
@@ -10,6 +11,7 @@ import { invalidFile, modelAssets, readArtworkFile, type DesignAsset, type Desig
 import { analyzeArtwork, ArtworkAnalysisError, generateUvAssets } from "./image.service.js";
 
 const maxCodeAttempts = 8;
+const previewAssetFilter = { assetType: AssetType.PREVIEW_PNG, mimeType: "image/png" } satisfies Prisma.ProductionAssetWhereInput;
 const publicDesignSelect = {
   designCode: true,
   category: true,
@@ -306,14 +308,59 @@ export async function approveDesign(prisma: PrismaClient, storage: Storage, inpu
   throw new DesignError(503, "DESIGN_CODE_UNAVAILABLE", "Kode desain belum dapat dibuat. Coba lagi.");
 }
 
-export async function lookupDesign(prisma: PrismaClient, input: string) {
+function designNotFound() {
+  return new DesignError(404, "DESIGN_NOT_FOUND", "Kode desain tidak ditemukan.");
+}
+
+function lookupCode(input: string) {
   const designCode = input.toUpperCase();
-  const row = designCodePattern.test(designCode)
-    ? await prisma.design.findUnique({ where: { designCode }, select: publicDesignSelect })
-    : null;
-  if (!row) throw new DesignError(404, "DESIGN_NOT_FOUND", "Kode desain tidak ditemukan.");
+  if (!designCodePattern.test(designCode)) throw designNotFound();
+  return designCode;
+}
+
+export async function lookupDesign(prisma: PrismaClient, input: string) {
+  const designCode = lookupCode(input);
+  const row = await prisma.design.findUnique({
+    where: { designCode },
+    select: {
+      ...publicDesignSelect,
+      assets: { where: previewAssetFilter, select: { id: true }, take: 1 },
+    },
+  });
+  if (!row) throw designNotFound();
   const preview = row.category === ProductCategory.PUZZLE_KEYCAP
     ? puzzlePreviewSchema.safeParse(row.specSnapshotJson)
     : undefined;
-  return { ...publicDesign(row), spec: preview?.success ? preview.data : null };
+  return {
+    ...publicDesign(row),
+    spec: preview?.success ? preview.data : null,
+    previewPath: row.assets.length ? `/api/v1/designs/${row.designCode}/preview` : null,
+  };
+}
+
+export async function readDesignPreview(prisma: PrismaClient, env: AppEnv, storage: Storage, input: string) {
+  const designCode = lookupCode(input);
+  const design = await prisma.design.findUnique({
+    where: { designCode },
+    select: {
+      assets: {
+        where: previewAssetFilter,
+        select: { storageDriver: true, storageKey: true },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+    },
+  });
+  if (!design) throw designNotFound();
+
+  const asset = design.assets[0];
+  if (asset) {
+    const assetStorage = storageForDriver(env, storage, asset.storageDriver);
+    if (!assetStorage) throw storageUnavailable();
+    const preview = await assetStorage.read(asset.storageKey, MAX_ARTWORK_BYTES).catch(() => {
+      throw storageUnavailable();
+    });
+    if (preview) return preview;
+  }
+  throw new DesignError(404, "DESIGN_PREVIEW_NOT_FOUND", "Pratinjau desain tidak tersedia.");
 }

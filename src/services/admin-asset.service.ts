@@ -1,5 +1,5 @@
 import type { AppEnv } from "../config/env.js";
-import { createStorage, type Storage } from "../config/storage.js";
+import { storageForDriver, type Storage } from "../config/storage.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { AssetType, DesignStatus } from "../generated/prisma/enums.js";
 import { ApiError } from "../utils/api-error.js";
@@ -23,11 +23,8 @@ export async function adminAssetDownload(prisma: PrismaClient, env: AppEnv, stor
   const asset = design.assets[0];
   if (!asset) throw assetNotFound();
 
-  let assetStorage = storage;
-  if (asset.storageDriver !== storage.driver) {
-    if (asset.storageDriver !== "local") throw new ApiError(503, "STORAGE_UNAVAILABLE", "Driver penyimpanan berkas belum tersedia.");
-    assetStorage = createStorage({ ...env, STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: env.LOCAL_STORAGE_DIR ?? ".storage" });
-  }
+  const assetStorage = storageForDriver(env, storage, asset.storageDriver);
+  if (!assetStorage) throw new ApiError(503, "STORAGE_UNAVAILABLE", "Driver penyimpanan berkas belum tersedia.");
 
   const inlineAsset = asset.assetType === AssetType.ALIGNMENT_OVERLAY || asset.assetType === AssetType.PREVIEW_PNG;
   const attachment = inlineAsset ? undefined : asset.fileName;

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { AppEnv } from "../config/env.js";
 import type { Storage } from "../config/storage.js";
 import { artworkUploadController } from "../controllers/upload.controller.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
@@ -11,7 +12,7 @@ import { designRoutes } from "./design.routes.js";
 
 const categoryQuery = z.enum(ProductCategory).optional();
 
-export function publicRoutes(prisma: PrismaClient, storage: Storage) {
+export function publicRoutes(prisma: PrismaClient, storage: Storage, env: AppEnv) {
   const router = Router();
 
   router.get("/health", async (_request, response) => {
@@ -54,7 +55,7 @@ export function publicRoutes(prisma: PrismaClient, storage: Storage) {
   });
 
   router.post("/uploads/artwork", uploadArtwork, artworkUploadController(storage));
-  router.use("/designs", designRoutes(prisma, storage));
+  router.use("/designs", designRoutes(prisma, storage, env));
 
   return router;
 }
