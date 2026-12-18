@@ -34,47 +34,22 @@ Backend menjadi *source of truth* antara konfigurator pelanggan (Frontend), asis
 ## Arsitektur Sistem
 
 ```mermaid
-flowchart TB
-    subgraph Clients["Aplikasi Klien (Vercel)"]
-        FE["giftery-frontend\nNext.js 16 + Three.js + Manifold-3D WASM\n(Studio Keycap, Clicker 3D/2D UV, Keychain UV)"]
-        DASH["giftery-dashboard\nNext.js 16 + Three.js (.3mf Viewer)\n(Daftar Desain, Pratinjau 3D/Atas, Review, Shopee)"]
-    end
+flowchart LR
+    FE["Frontend Pelanggan\n(Next.js + 3D/UV Studio)"]
+    DASH["Dashboard Admin\n(Next.js + 3D Viewer)"]
+    API["Backend API\n(Express + TypeScript)"]
+    DB[("Supabase\nPostgreSQL")]
+    R2[("Cloudflare R2\nAsset Storage")]
+    AI["AI Keycap API\n(Tim AE)"]
+    SHOPEE["Shopee Store"]
 
-    subgraph Backend["giftery-backend (Vercel Serverless — Express 5 + TypeScript)"]
-        MW["Security & Routing\nHelmet, CORS (CORS_ORIGIN + DASHBOARD_CORS_ORIGIN), JWT Auth, Multer"]
-        PUB["Public API (/api/v1)\nCatalog, Artwork Analysis (Sharp),\nValidate & Approve Design (GFT-XXXXXX)"]
-        ADM["Admin API (/api/v1/admin)\nAuth, Lookup Desain, Signed URL Aset,\nOperator Review Log, Shopee Mappings"]
-        AI_PROXY["AI Proxy (Graceful Fallback)\nPOST /api/v1/ai/keycap-draft"]
-    end
-
-    subgraph Infra["Data, Storage & Layanan Eksternal"]
-        DB[("Supabase PostgreSQL (Prisma ORM)\nDesign, Component, Asset, ShopeeMapping, ReviewLog, AiDraftLog")]
-        R2[("Cloudflare R2 Storage\n.3mf, .stl, UV_IMAGE, ALIGNMENT_OVERLAY, PREVIEW_PNG")]
-        AI["AI Keycap REST API (Tim AE)\nPOST /keycap/draft (timeout 8s)"]
-        SHOPEE["Toko Shopee Giftery Art\nCheckout via Kode Desain di Catatan Pesanan"]
-    end
-
-    subgraph CICD["CI/CD (GitHub Actions)"]
-        GHA["check (typecheck, lint, test, build)\n-> migrate (Prisma deploy)\n-> deploy (Vercel CLI --prod)"]
-    end
-
-    FE -->|"HTTPS REST + multipart (.3mf, PNG, artwork)"| MW
-    DASH -->|"HTTPS REST + Bearer JWT"| MW
-    MW --> PUB
-    MW --> ADM
-    MW --> AI_PROXY
-
-    PUB --> DB
-    PUB -->|"Upload aset & olah UV/Overlay"| R2
-    ADM --> DB
-    ADM -->|"Signed URL (15 menit; inline untuk preview/overlay)"| R2
-    DASH -.->|"Direct GET .3mf & UV via R2 CORS"| R2
-    AI_PROXY -.->|"REST + Bearer Token"| AI
-    AI_PROXY -.->|"Catat AiDraftLog"| DB
-    FE -.->|"Tautan Varian + Kode Desain"| SHOPEE
-
-    GHA -.->|"prisma migrate deploy"| DB
-    GHA -.->|"vercel deploy --prod"| Backend
+    FE -->|"REST / Upload"| API
+    DASH -->|"REST + JWT"| API
+    API --> DB
+    API -->|"Upload & Signed URL"| R2
+    DASH -.->|"3MF / UV Preview"| R2
+    API -.->|"Draft Keycap"| AI
+    FE -.->|"Kode Desain"| SHOPEE
 ```
 
 Detail pipeline 3D/UV, matriks aturan validasi produksi, dan format `.3mf` tersedia di [ARCHITECTURE.md](./ARCHITECTURE.md).
