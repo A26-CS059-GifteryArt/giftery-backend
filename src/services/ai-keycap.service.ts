@@ -10,29 +10,29 @@ const AI_PROVIDER = "ai-keycap-api";
 const hexColor = z.string().regex(/^#[a-f\d]{6}$/i, "Gunakan warna hex #RRGGBB.").transform((value) => value.toUpperCase());
 
 const draftLetterSchema = z.object({
-  character: z.string().regex(/^[A-Z0-9]$/).optional(),
-  textColorHex: hexColor.optional(),
-  bodyColorHex: hexColor.optional(),
-  casingStyle: z.enum(KEYCAP_CASING_STYLES).optional(),
+  character: z.string().regex(/^[A-Z0-9]$/).nullish().transform((value) => value ?? undefined),
+  textColorHex: hexColor.nullish().transform((value) => value ?? undefined),
+  bodyColorHex: hexColor.nullish().transform((value) => value ?? undefined),
+  casingStyle: z.enum(KEYCAP_CASING_STYLES).nullish().transform((value) => value ?? undefined),
 });
 
 const draftSchema = z.object({
-  text: z.string().regex(/^[A-Z0-9]+$/).max(KEYCAP_MAX_LENGTH).optional(),
-  fontName: z.enum(KEYCAP_FONTS).optional(),
-  size: z.enum(KEYCAP_SIZES).optional(),
-  baseColorHex: hexColor.optional(),
-  letters: z.array(draftLetterSchema).max(KEYCAP_MAX_LENGTH).optional(),
+  text: z.string().regex(/^[A-Z0-9]+$/).max(KEYCAP_MAX_LENGTH).nullish().transform((value) => value ?? undefined),
+  fontName: z.enum(KEYCAP_FONTS).nullish().transform((value) => value ?? undefined),
+  size: z.enum(KEYCAP_SIZES).nullish().transform((value) => value ?? undefined),
+  baseColorHex: hexColor.nullish().transform((value) => value ?? undefined),
+  letters: z.array(draftLetterSchema).max(KEYCAP_MAX_LENGTH).nullish().transform((value) => value ?? undefined),
 });
 
 const templateOptionSchema = z.object({
   id: z.string().trim().min(1).max(80),
   title: z.string().trim().min(1).max(120),
-  tone: z.string().trim().min(1).max(60).optional(),
+  tone: z.string().trim().min(1).max(60).nullish().transform((value) => value ?? undefined),
   tags: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
-  baseColorHex: hexColor.optional(),
+  baseColorHex: hexColor.nullish().transform((value) => value ?? undefined),
   capColors: z.array(hexColor).max(16).default([]),
-  casingStyle: z.enum(KEYCAP_CASING_STYLES).optional(),
-  size: z.enum(KEYCAP_SIZES).optional(),
+  casingStyle: z.enum(KEYCAP_CASING_STYLES).nullish().transform((value) => value ?? undefined),
+  size: z.enum(KEYCAP_SIZES).nullish().transform((value) => value ?? undefined),
 });
 
 const keycapDraftRequestSchema = z.object({
@@ -170,6 +170,8 @@ export async function requestKeycapDraft(prisma: PrismaClient, env: AppEnv, inpu
   return {
     aiDraftLogId: log.id,
     fallbackManual: false,
+    intent: upstream.data.intent,
+    modelName: upstream.data.modelName,
     draft: upstream.data.draft ?? null,
     clarifications: upstream.data.clarifications,
     summary: upstream.data.summary,

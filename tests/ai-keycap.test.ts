@@ -118,9 +118,11 @@ test("POST /api/v1/ai/keycap-draft forwards prompt, previousDraft, colors, and t
     }),
   });
   assert.equal(response.status, 200);
-  const json = await response.json() as { success: boolean; data: { aiDraftLogId: string; fallbackManual: boolean; draft: { text: string } } };
+  const json = await response.json() as { success: boolean; data: { aiDraftLogId: string; fallbackManual: boolean; intent: string; modelName: string; draft: { text: string } } };
   assert.equal(json.success, true);
   assert.equal(json.data.fallbackManual, false);
+  assert.equal(json.data.intent, "CREATE_KEYCAP_DESIGN");
+  assert.equal(json.data.modelName, "groq-gpt-oss-120b");
   assert.equal(json.data.draft.text, "ADAM");
   assert.equal(receivedAuth, "Bearer secret-key");
   assert.equal(receivedBody?.prompt, "Buatkan keycap ADAM biru");
