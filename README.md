@@ -12,6 +12,7 @@ Layanan backend untuk **Sistem Konfigurasi Visual Merchandise Custom dan Manajem
 - [Rencana Struktur Direktori](#rencana-struktur-direktori)
 - [Variabel Lingkungan (`.env`)](#variabel-lingkungan-env)
 - [Menjalankan di Lokal](#menjalankan-di-lokal)
+- [Menguji Integrasi Model AI](#menguji-integrasi-model-ai)
 - [CI/CD (GitHub Actions)](#cicd-github-actions)
 - [Batasan Cakupan MVP (Out of Scope)](#batasan-cakupan-mvp-out-of-scope)
 - [Dokumen Terkait](#dokumen-terkait)
@@ -232,6 +233,97 @@ npm test            # Jalankan pengujian (tsx --test tests/*.test.ts)
 npm run build       # Kompilasi TypeScript ke dist/
 npm start           # Jalankan hasil build produksi (node dist/src/server.js)
 ```
+
+---
+
+## Menguji Integrasi Model AI
+
+Backend menyediakan proxy endpoint `POST /api/v1/ai/keycap-draft` yang meneruskan `prompt`, `previousDraft`, daftar warna katalog aktif dari database, serta `constraints.templates[]` ke layanan AI keycap (tim AE). UI chatbot pada frontend tersedia di halaman `/generator/puzzle-keycap` melalui tombol **"Buat draf dengan AI"**.
+
+### 1. Uji Coba End-to-End di Lokal
+
+1. **Terminal 1 — Jalankan layanan `ai-model` (`:8000`)**
+
+   ```bash
+   cd ai-model
+   uvicorn app.main:app --reload --port 8000
+   ```
+
+   Pastikan layanan aktif:
+
+   ```bash
+   curl http://localhost:8000/health
+   ```
+
+2. **Terminal 2 — Jalankan `backend` (`:4000`)**
+
+   Tambahkan konfigurasi berikut ke `backend/.env` (jangan di-commit):
+
+   ```env
+   AI_KEYCAP_API_URL=http://localhost:8000
+   AI_KEYCAP_API_KEY= # isi sama dengan ai-model bila autentikasi diaktifkan
+   AI_REQUEST_TIMEOUT_MS=8000
+   ```
+
+   Lalu jalankan server development:
+
+   ```bash
+   cd backend
+   npm run dev
+   ```
+
+3. **Terminal 3 — Jalankan `frontend` (`:3000`)**
+
+   Pastikan `frontend/.env.local` mengarah ke `NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api/v1`, lalu jalankan:
+
+   ```bash
+   cd frontend
+   npm run dev
+   ```
+
+   Buka `http://localhost:3000/generator/puzzle-keycap`, klik **"Buat draf dengan AI"**, lalu uji skenario prompt lengkap, ambigu, lebih dari 8 karakter, rekomendasi template, dan revisi multi-turn.
+
+### 2. Uji Cepat via `curl` ke Proxy Backend
+
+```bash
+curl -X POST http://localhost:4000/api/v1/ai/keycap-draft \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Rekomendasi keycap pastel untuk kado",
+    "sessionContext": {
+      "previousDraft": null,
+      "templates": [
+        {
+          "id": "you-pastel",
+          "title": "YOU pastel",
+          "tone": "lavender",
+          "tags": ["lavender", "you", "pastel"],
+          "baseColorHex": "#FFFFFF",
+          "capColors": ["#FCC7D5", "#8B5CF6", "#2458E9"],
+          "casingStyle": "Smooth",
+          "size": "Kecil"
+        }
+      ]
+    }
+  }'
+```
+
+Pengujian otomatis backend dapat dijalankan dengan `npm test` (mencakup `tests/ai-keycap.test.ts` untuk memvalidasi penerusan request beserta template, fallback manual saat layanan tidak tersedia/gagal, dan validasi error `422` pada prompt kosong).
+
+### 3. Uji Coba di Produksi (Vercel)
+
+1. Deploy layanan `ai-model` ke endpoint **HTTPS** publik.
+2. Pada **Vercel → Project `giftery-backend` → Settings → Environment Variables**, tambahkan:
+   - `AI_KEYCAP_API_URL=https://<domain-ai-model>` *(tanpa trailing slash)*
+   - `AI_KEYCAP_API_KEY=<token>` *(jika autentikasi diaktifkan pada `ai-model`)*
+   - `AI_REQUEST_TIMEOUT_MS=8000`
+3. Lakukan **redeploy** `giftery-backend`.
+4. Buka `https://giftery-frontend.vercel.app/generator/puzzle-keycap` dan klik **"Buat draf dengan AI"**.
+
+### 4. Troubleshooting
+
+- **Muncul pesan *"Asisten AI sedang tidak tersedia"* (`fallbackManual: true`)**: periksa nilai `AI_KEYCAP_API_URL`, status `GET /health` layanan AI, kecocokan `AI_KEYCAP_API_KEY`, atau apakah waktu respons melebihi `8000 ms`. Detail error tersimpan pada kolom `rawResponseJson` di tabel `AiDraftLog`.
+- **Warna template/draf tidak muncul di editor**: pastikan nilai hex warna sesuai dengan 10 warna katalog aktif pada basis data (`PUTIH` `#FFFFFF` s.d. `ABU_ABU` `#A6A9AA`).
 
 ---
 
