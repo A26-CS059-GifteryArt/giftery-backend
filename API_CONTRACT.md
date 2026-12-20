@@ -513,7 +513,7 @@ Mencatat hasil pemeriksaan operator (validasi digital dimensi/orientasi dan stat
 Saat backend memanggil `AI_KEYCAP_API_URL`:
 - **Endpoint**: `POST {AI_KEYCAP_API_URL}/keycap/draft`
 - **Timeout**: `8000 ms` (`AI_REQUEST_TIMEOUT_MS`)
-- **Request**: `{ "prompt": string, "constraints": { "maxLength": 8, "fonts": [...], "colors": [...] } }`
+- **Request**: `{ "prompt": string, "previousDraft": Draft | null, "constraints": { "maxLength": 8, "allowedCharacters": "A-Z, 0-9", "fonts": [...], "casingStyles": [...], "sizes": [...], "colors": [...], "templates"?: [{ "id", "title", "tone?", "tags", "baseColorHex?", "capColors", "casingStyle?", "size?" }] } }`
 - **Response yang diharapkan**:
   - `intent`: string (mis. `"CREATE_KEYCAP_DESIGN"`)
   - `draft`: objek opsional berisi `text`, `fontName`, `size`, `baseColorHex`, dan array `letters`

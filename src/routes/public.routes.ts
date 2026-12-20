@@ -6,6 +6,7 @@ import { artworkUploadController } from "../controllers/upload.controller.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { ProductCategory } from "../generated/prisma/enums.js";
 import { uploadArtwork } from "../middlewares/upload.middleware.js";
+import { requestKeycapDraft } from "../services/ai-keycap.service.js";
 import { getCatalogOptions, listShopeeMappings } from "../services/catalog.service.js";
 import { failure, success } from "../utils/api-response.js";
 import { designRoutes } from "./design.routes.js";
@@ -52,6 +53,10 @@ export function publicRoutes(prisma: PrismaClient, storage: Storage, env: AppEnv
     }
 
     response.json(success(await listShopeeMappings(prisma, result.data)));
+  });
+
+  router.post("/ai/keycap-draft", async (request, response) => {
+    response.json(success(await requestKeycapDraft(prisma, env, request.body)));
   });
 
   router.post("/uploads/artwork", uploadArtwork, artworkUploadController(storage));

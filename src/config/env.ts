@@ -30,6 +30,18 @@ const databaseEnv = z.object({
 });
 
 const httpOrigin = z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin);
+const optionalString = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().trim().min(1).optional(),
+);
+const optionalHttpUrl = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.url({ protocol: /^https?$/ }).transform((value) => value.replace(/\/+$/, "")).optional(),
+);
+const optionalTimeoutMs = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.coerce.number().int().min(1_000).max(30_000).default(8_000),
+);
 
 const baseEnv = databaseEnv.extend({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -38,6 +50,9 @@ const baseEnv = databaseEnv.extend({
   DASHBOARD_CORS_ORIGIN: httpOrigin.optional(),
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().min(1).default("12h"),
+  AI_KEYCAP_API_URL: optionalHttpUrl,
+  AI_KEYCAP_API_KEY: optionalString,
+  AI_REQUEST_TIMEOUT_MS: optionalTimeoutMs,
 });
 
 const appEnv = z.discriminatedUnion("STORAGE_DRIVER", [
